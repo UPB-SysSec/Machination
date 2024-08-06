@@ -1,0 +1,19 @@
+from _typeshed import Incomplete
+
+from .rtp import RtpPacket as RtpPacket
+from .utils import uint16_add as uint16_add
+
+MAX_MISORDER: int
+
+class JitterFrame:
+    data: Incomplete
+    timestamp: Incomplete
+    def __init__(self, data: bytes, timestamp: int) -> None: ...
+
+class JitterBuffer:
+    def __init__(self, capacity: int, prefetch: int = 0, is_video: bool = False) -> None: ...
+    @property
+    def capacity(self) -> int: ...
+    def add(self, packet: RtpPacket) -> tuple[bool, JitterFrame | None]: ...
+    def remove(self, count: int) -> None: ...
+    def smart_remove(self, count: int) -> bool: ...
