@@ -1,0 +1,91 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "machination"
+dynamic = ["version"]
+description = 'Web API mocking for security testing.'
+readme = "README.md"
+requires-python = ">=3.8"
+keywords = []
+authors = [
+  { name = "Nico Heitmann", email = "nico.heitmann@uni-paderborn.de" },
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Programming Language :: Python",
+  "Programming Language :: Python :: 3.8",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: Implementation :: CPython",
+  "Programming Language :: Python :: Implementation :: PyPy",
+]
+dependencies = [
+  "aiortc>=1.9.0",
+  "aioice",
+  "aiohttp>=3.9.0",
+  "pyav",
+  "playwright>=1.44.0",
+]
+
+[project.urls]
+Documentation = "https://github.com/UPB-SysSec/machination#readme"
+Issues = "https://github.com/UPB-SysSec/machination/issues"
+Source = "https://github.com/UPB-SysSec/machination"
+
+[tool.hatch.version]
+path = "machination/__about__.py"
+
+[tool.hatch.envs.default]
+dependencies = [
+  "coverage[toml]>=6.5",
+  "pytest",
+]
+[tool.hatch.envs.default.scripts]
+test = "pytest {args:tests}"
+test-cov = "coverage run -m pytest {args:tests}"
+cov-report = [
+  "- coverage combine",
+  "coverage report",
+]
+cov = [
+  "test-cov",
+  "cov-report",
+]
+
+[[tool.hatch.envs.all.matrix]]
+python = ["3.8", "3.9", "3.10", "3.11", "3.12"]
+
+[tool.ruff.lint.extend-per-file-ignores]
+"stubs/*" = ["TID252", "FBT001", "FBT002", "N802", "N803", "N804", "N815", "N818", "A002", "A003", "PYI001", "E501"]
+
+[tool.hatch.envs.types]
+dependencies = [
+  "mypy>=1.0.0",
+]
+[tool.hatch.envs.types.env-vars]
+MYPYPATH="{args:stubs}"
+[tool.hatch.envs.types.scripts]
+check = "mypy {args:machination tests} --strict --install-types"
+
+[tool.coverage.run]
+source_pkgs = ["machination", "tests"]
+branch = true
+parallel = true
+omit = [
+  "machination/__about__.py",
+]
+
+[tool.coverage.paths]
+machination = ["machination"]
+tests = ["tests"]
+
+[tool.coverage.report]
+exclude_lines = [
+  "no cov",
+  "if __name__ == .__main__.:",
+  "if TYPE_CHECKING:",
+]
