@@ -24,11 +24,11 @@ classifiers = [
   "Programming Language :: Python :: Implementation :: PyPy",
 ]
 dependencies = [
-  "aiortc>=1.9.0",
-  "aioice",
-  "aiohttp>=3.9.0",
-  "pyav",
-  "playwright>=1.44.0",
+  "aiohttp ~= 3.9.0",
+  "aioice ~= 0.9.0",
+  "aiortc @ git+ssh://git@github.com/UPB-SysSec/aiortc.git@43607dbd068aaebbbdeb51c8a5e781c21eb27e75",
+  "av >= 9.0.0, < 13.0.0",
+  "playwright ~= 1.46.0",
 ]
 
 [project.urls]
@@ -38,6 +38,9 @@ Source = "https://github.com/UPB-SysSec/machination"
 
 [tool.hatch.version]
 path = "machination/__about__.py"
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.envs.default]
 dependencies = [
