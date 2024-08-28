@@ -1,0 +1,364 @@
+from __future__ import annotations
+
+import dataclasses
+import logging
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Awaitable, Callable
+
+from aioice.candidate import Candidate
+from aiortc import RTCSessionDescription
+from aiortc.rtcconfiguration import RTCConfiguration, RTCIceServer
+from aiortc.rtcicetransport import RTCIceCandidate, candidate_from_aioice, candidate_to_aioice
+from pyee.asyncio import AsyncIOEventEmitter
+
+from machination.client.binding import Binding, BindingContext, BindingProvider
+from machination.misc.async_tools import AsyncRegistry
+
+if TYPE_CHECKING:
+    from playwright.async_api import BrowserContext, JSHandle, Page
+
+pc_registry: AsyncRegistry[str, RTCPeerConnection] = AsyncRegistry()
+
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class RTCBrowserConfiguration:
+    iceServers: list[RTCIceServer]  # noqa: N815
+    iceCandidatePoolSize: int = 0  # noqa: N815
+    iceTransportPolicy: str | None = None  # noqa: N815
+    bundlePolicy: str = "balanced"  # noqa: N815
+    certificates: list[Any] = dataclasses.field(default_factory=list)
+    peerIdentity: Any | None = None  # noqa: N815
+    rtcpMuxPolicy: str = "require"  # noqa: N815
+    # 'sdpSemantics': str = 'unified-plan' non-standard
+
+    @staticmethod
+    def from_dict(data: dict[str, Any]) -> RTCBrowserConfiguration:
+        data_copy = dict(data)
+        if data_copy.get("iceServers") is not None:
+            data_copy["iceServers"] = [RTCIceServer(**iceServer) for iceServer in data_copy["iceServers"]]
+        if "sdpSemantics" in data_copy:
+            del data_copy["sdpSemantics"]
+        return RTCBrowserConfiguration(**data_copy)
+
+    def to_aiortc_configuration(self) -> RTCConfiguration:
+        return RTCConfiguration(iceServers=self.iceServers)
+
+
+@dataclass
+class RTCBrowserIceCandidate:
+    candidate: str
+    sdpMid: str | None  # noqa: N815
+    sdpMLineIndex: int | None  # noqa: N815
+    usernameFragment: str | None  # noqa: N815
+
+    def to_ice_candidate(self) -> RTCIceCandidate:
+        """Convert an ICE candidate from an SDP dict to aiortc's representation."""
+        candidate = candidate_from_aioice(Candidate.from_sdp(self.candidate))
+        candidate.sdpMid = self.sdpMid
+        candidate.sdpMLineIndex = self.sdpMLineIndex
+
+        return candidate
+
+    @staticmethod
+    def from_ice_candidate(candidate: RTCIceCandidate) -> RTCBrowserIceCandidate:
+        """Convert an ICE candidate from aiortc's representation to an SDP dict."""
+        return RTCBrowserIceCandidate(
+            candidate=candidate_to_aioice(candidate).to_sdp(),
+            sdpMid=candidate.sdpMid,
+            sdpMLineIndex=candidate.sdpMLineIndex,
+            usernameFragment=None,
+        )
+
+    @staticmethod
+    def from_ice_candidate_maybe(candidate: RTCIceCandidate | None) -> RTCBrowserIceCandidate | None:
+        """Convert an ICE candidate from aiortc's representation to an SDP dict."""
+        if candidate is None:
+            return None
+        return RTCBrowserIceCandidate.from_ice_candidate(candidate)
+
+
+@dataclass
+class RTCBrowserTrack:
+    id: str
+    kind: str
+
+
+class RTCPeerConnection:
+    """Representation of a WebRTC connection in a browser context, with optional hooks."""
+
+    def __init__(self, page: Page, pc_handle: JSHandle, configuration: RTCBrowserConfiguration | None):
+        self._page = page
+        self._pc_handle = pc_handle
+        if configuration is None:
+            logger.warning("Configuration of RTCPeerConnection is empty, this may be unintended.")
+        self.configuration: RTCBrowserConfiguration = configuration or RTCBrowserConfiguration(iceServers=[])
+
+        self.ice_candidate_hook_browser: (
+            Callable[[RTCPeerConnection, RTCIceCandidate | None], Awaitable[None]] | None
+        ) = None
+        self.ice_candidate_hook_server: (
+            Callable[[RTCPeerConnection, RTCIceCandidate | None], Awaitable[None]] | None
+        ) = None
+
+        self.client_track_hook: Callable[[RTCBrowserTrack], None] | None = None
+
+        self.offer_hook: Callable[[RTCPeerConnection], Awaitable[RTCSessionDescription]] | None = None
+        self.answer_hook: Callable[[RTCPeerConnection], Awaitable[RTCSessionDescription]] | None = None
+
+        self.local_description_hook: (
+            Callable[[RTCPeerConnection, RTCSessionDescription], Awaitable[RTCSessionDescription]] | None
+        ) = None
+        self.remote_description_hook: Callable[[RTCPeerConnection, RTCSessionDescription], Awaitable[None]] | None = (
+            None
+        )
+
+        self._mach_id: str | None = None
+
+    @staticmethod
+    async def new(page: Page, pc_handle: JSHandle, configuration: Any) -> RTCPeerConnection:
+        """Create a new RTCPeerConnection for the given JSHandle.
+
+        The JSHandle must point to a RTCPeerConnection object that has already been patched by machination. Additionally, this method must be called at most once for each handle."""
+        self = RTCPeerConnection(page=page, pc_handle=pc_handle, configuration=configuration)
+        await self._populate_data()
+        return self
+
+    async def on_create_offer(self) -> RTCSessionDescription:
+        """Called when the client attempts to generate a WebRTC offer."""
+        if self.offer_hook is not None:
+            return await self.offer_hook(self)
+        return await self.create_browser_offer()
+
+    async def on_create_answer(self) -> RTCSessionDescription:
+        """Called when the client attempts to generate a WebRTC answer."""
+        if self.answer_hook is not None:
+            return await self.answer_hook(self)
+        return await self.create_browser_answer()
+
+    async def on_set_local_description(self, sdp: RTCSessionDescription) -> RTCSessionDescription:
+        """Called when the client attempts to call setLocalDescription."""
+        if self.local_description_hook is not None:
+            return await self.local_description_hook(self, sdp)
+        await self.set_local_description(sdp)
+        return sdp
+
+    async def on_set_remote_description(self, sdp: RTCSessionDescription) -> None:
+        """Called when the client attempts to call setRemoteDescription."""
+        if self.remote_description_hook is not None:
+            await self.remote_description_hook(self, sdp)
+        else:
+            await self.set_remote_description(sdp)
+
+    async def create_browser_offer(self) -> RTCSessionDescription:
+        """Get an SDP offer from the browser."""
+        offer_json = await self._pc_handle.evaluate("pc => pc.__machination_create_browser_offer(undefined)")
+        # logging.info(SessionDescription.parse(offer.sdp).media)
+        return RTCSessionDescription(**offer_json)
+
+    async def create_browser_answer(self) -> RTCSessionDescription:
+        """Get an SDP answer from the browser."""
+        answer_json = await self._pc_handle.evaluate("pc => pc.__machination_create_browser_answer(undefined)")
+        return RTCSessionDescription(**answer_json)
+
+    async def set_local_description(self, sdp: RTCSessionDescription) -> None:
+        """Set the local description in the browser."""
+        logger.info("Setting local description: %s", self._mach_id)
+        await self._page.evaluate(
+            "([pc, data]) => pc.__machination_set_local_description(data)", [self._pc_handle, dataclasses.asdict(sdp)]
+        )
+
+    async def set_remote_description(self, sdp: RTCSessionDescription) -> None:
+        """Set the remote description in the browser."""
+        logger.info("Setting remote description: %s", self._mach_id)
+        await self._page.evaluate(
+            "([pc, data]) => pc.__machination_set_remote_description(data)", [self._pc_handle, dataclasses.asdict(sdp)]
+        )
+
+    async def get_local_description(self) -> RTCSessionDescription:
+        """Retrieve the browser's local description."""
+        sdp = await self._pc_handle.evaluate(
+            "pc => pc.__machination_get_local_description()",
+        )
+        return RTCSessionDescription(**sdp)
+
+    async def get_remote_description(self) -> RTCSessionDescription:
+        """Retrieve the browser's remote description."""
+        sdp = await self._pc_handle.evaluate(
+            "pc => pc.__machination_get_remote_description()",
+        )
+        return RTCSessionDescription(**sdp)
+
+    async def set_client_local_description(self, sdp: RTCSessionDescription) -> None:
+        """Set the value of the localDescription field that is exposed to the client running in the browser."""
+        logger.info("set client local description")
+        await self._page.evaluate(
+            "([pc, data]) => pc.__machination_set_client_local_description(data)",
+            [self._pc_handle, dataclasses.asdict(sdp)],
+        )
+
+    async def on_ice_candidate_from_browser(self, candidate: RTCIceCandidate | None) -> None:
+        """Called when the browser reports a new IDE candidate to the client.
+
+        This ordinarily updates the browser's local description field.
+        """
+        if self.ice_candidate_hook_browser is not None:
+            await self.ice_candidate_hook_browser(self, candidate)
+        else:
+            await self.add_ice_candidate_to_server(candidate)
+
+            # Update this.localDescription in the browser
+            await self.set_client_local_description(await self.get_local_description())
+
+    async def on_ice_candidate_from_server(self, candidate: RTCIceCandidate | None) -> None:
+        """Called when the client attempts to add a new ICE candidate to the browser."""
+        if self.ice_candidate_hook_server is not None:
+            await self.ice_candidate_hook_server(self, candidate)
+        else:
+            await self.add_ice_candidate_to_browser(candidate)
+
+    async def add_ice_candidate_to_browser(self, candidate: RTCIceCandidate | None) -> None:
+        """Add an ICE candidate to the browser's connection state."""
+        # IMPORTANT: this updates the browser's RTCPeerConnection.localDescription field
+        if candidate is not None:
+            browser_candidate = RTCBrowserIceCandidate.from_ice_candidate(candidate)
+            data = dataclasses.asdict(browser_candidate)
+        else:
+            data = None
+        await self._page.evaluate(
+            "([pc, candidate]) => pc.__machination_add_ice_candidate(candidate)",
+            [self._pc_handle, data],
+        )
+
+    async def add_ice_candidate_to_server(self, candidate: RTCIceCandidate | None) -> None:
+        """Inject an ICE candidate as if the browser reported it to the client."""
+        if candidate is not None:
+            browser_candidate = RTCBrowserIceCandidate.from_ice_candidate(candidate)
+            data = dataclasses.asdict(browser_candidate)
+        else:
+            data = None
+        await self._page.evaluate(
+            "([pc, candidate]) => pc.__machination_client_on_icecandidate(candidate)",
+            [self._pc_handle, data],
+        )
+
+    async def close(self) -> None:
+        """Close the browser side of the connection."""
+        await self._pc_handle.evaluate(
+            "pc => pc.__machination_close()",
+        )
+
+    async def add_track(self, track: RTCBrowserTrack) -> None:
+        """Called when the client calls addTrack on its RTCPeerConnection object.
+
+        Note that this is not the only way tracks may be added to the connection. They can also appear as part of the remote description."""
+        if self.client_track_hook is not None:
+            self.client_track_hook(track)
+
+    async def _populate_data(self) -> None:
+        self._mach_id = await self._pc_handle.evaluate("pc => pc.__machination_id")
+
+    @property
+    def mach_id(self) -> str | None:
+        """Unique identifier for this JS object."""
+        return self._mach_id
+
+    async def dispose(self) -> None:
+        """Dispose the handle of this RTCPeerConnection."""
+        # TODO: unsafe
+        await self._pc_handle.dispose()
+
+
+class WebRTCContext(BindingProvider, AsyncIOEventEmitter):
+    def __init__(self, ctx: BrowserContext) -> None:
+        super().__init__(ctx=ctx)
+
+    async def register(self) -> None:
+        await super().register()
+        await self._ctx.add_init_script(path="./machination-js/webrtc-shim.js")
+
+    @Binding.where(handle=True)
+    async def _machination_webrtc_register(self, ctx: BindingContext, pc_args_handle: JSHandle) -> None:
+        """Called when the client opens a new RTCPeerConnection."""
+        pc_handle = await pc_args_handle.evaluate_handle("pc_args => pc_args.object")
+        args = await pc_args_handle.evaluate("pc_args => pc_args.args")
+
+        if len(args) == 0:
+            configuration = None
+        elif len(args) == 1:
+            configuration = RTCBrowserConfiguration.from_dict(args[0])
+        else:
+            raise ValueError
+
+        pc = await RTCPeerConnection.new(ctx.page, pc_handle, configuration)
+        self.emit("webrtcpeerconnection", pc)
+
+        pc_id = await pc_handle.evaluate("pc => pc.__machination_id")
+        logger.info("Registering new WebRTC peer connection: %s", pc_id)
+        pc_registry.register(pc_id, pc)
+
+    @Binding
+    async def _machination_webrtc_add_track(
+        self,
+        _ctx: BindingContext,
+        pc_id: str,
+        track: Any,
+    ) -> None:
+        """Called when the client adds a new track to its end of the peer connection."""
+        pc = await pc_registry.get(pc_id)
+        await pc.add_track(RTCBrowserTrack(**track))
+
+    @Binding
+    async def _machination_webrtc_create_offer(
+        self, _ctx: BindingContext, pc_id: str, _options: None = None
+    ) -> dict[str, Any]:
+        """Called when the client attempts to generate an offer."""
+        pc = await pc_registry.get(pc_id)
+        return dataclasses.asdict(await pc.on_create_offer())
+
+    @Binding
+    async def _machination_webrtc_create_answer(
+        self, _ctx: BindingContext, pc_id: str, _options: None = None
+    ) -> dict[str, Any]:
+        """Called when the client attempts to generate an answer."""
+        pc = await pc_registry.get(pc_id)
+        return dataclasses.asdict(await pc.on_create_answer())
+
+    @Binding
+    async def _machination_webrtc_set_local_description(
+        self, _ctx: BindingContext, pc_id: str, sdp: dict[str, Any]
+    ) -> dict[str, str]:
+        """Called when the client stores the local description from its offer/answer."""
+        # TODO: Missing support for implicit description
+        # https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/setLocalDescription#implicit_description
+
+        pc = await pc_registry.get(pc_id)
+        return dataclasses.asdict(await pc.on_set_local_description(RTCSessionDescription(**sdp)))
+
+    @Binding
+    async def _machination_webrtc_set_remote_description(self, _ctx: BindingContext, pc_id: str, sdp: Any) -> None:
+        """Called when the client stores the description it received from its peer."""
+        pc = await pc_registry.get(pc_id)
+        await pc.on_set_remote_description(RTCSessionDescription(**sdp))
+
+    @Binding
+    async def _machination_webrtc_on_icecandidate(self, _ctx: BindingContext, pc_id: str, candidate_dict: Any) -> None:
+        """Called when the browser reports a new ICE candidate to the client's RTCPeerConnection."""
+        pc = await pc_registry.get(pc_id)
+        candidate = RTCBrowserIceCandidate(**candidate_dict).to_ice_candidate() if candidate_dict is not None else None
+        await pc.on_ice_candidate_from_browser(candidate)
+
+    @Binding
+    async def _machination_webrtc_add_ice_candidate(self, _ctx: BindingContext, pc_id: str, candidate: Any) -> None:
+        """Called when the client reports a new ICE candidate to the browser via its RTCPeerConnection."""
+        pc = await pc_registry.get(pc_id)
+        await pc.on_ice_candidate_from_server(candidate)
+
+    @Binding
+    async def _machination_webrtc_close(self, _ctx: BindingContext, pc_id: str) -> None:
+        """Called when the client closes its RTCPeerConnection."""
+        logging.info("WebRTC peer connection closed: %s", pc_id)
+        pc = await pc_registry.get(pc_id)
+        await pc.close()

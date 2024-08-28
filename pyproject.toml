@@ -29,6 +29,7 @@ dependencies = [
   "aiortc @ git+ssh://git@github.com/UPB-SysSec/aiortc.git@bf523f83d0f582661986e8c83e66e167227dd6d7",
   "av >= 9.0.0, < 13.0.0",
   "playwright ~= 1.46.0",
+  "numpy ~= 2.0.1",
 ]
 
 [project.urls]
