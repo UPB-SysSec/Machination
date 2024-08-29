@@ -22,9 +22,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install libopus-dev libvpx-dev
           pip install hatch
-      - name: Run linters
+      - name: Run ruff
         run: |
           hatch fmt --check
+      - name: Run mypy
+        run: |
           hatch run types:check
 
   test:
