@@ -57,6 +57,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install libopus-dev libvpx-dev
           pip install hatch
+          hatch run playwright install chromium
       - name: Run tests
         run: |
           hatch test
