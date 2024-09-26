@@ -3,13 +3,24 @@ from __future__ import annotations
 import asyncio
 import functools
 import logging
-from typing import Awaitable, Callable, Generic, TypeVar, cast
+from typing import Any, Awaitable, Callable, Coroutine, Generic, TypeVar, cast
 
 from typing_extensions import ParamSpec
 
 K = TypeVar("K")
 T = TypeVar("T")
 P = ParamSpec("P")
+
+
+def run_async(func: Callable[P, Coroutine[Any, Any, T]]) -> Callable[P, T]:
+    """Decorator that runs async functions in the default event loop."""
+
+    @functools.wraps(func)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
+        coro = func(*args, **kwargs)
+        return asyncio.run(coro)
+
+    return wrapper
 
 
 def async_lazy(func: Callable[P, Awaitable[T]]) -> property:
