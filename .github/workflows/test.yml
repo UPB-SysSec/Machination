@@ -1,0 +1,64 @@
+name: tests
+
+on: push
+
+jobs:
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup repository access
+        run: |
+          sed -i s/git+ssh/git+https/ pyproject.toml
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $GH_DEPS_TOKEN"
+        env:
+          GH_DEPS_TOKEN: ${{ secrets.GH_DEPS_TOKEN }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: 3.12
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install libopus-dev libvpx-dev
+          pip install hatch
+      - name: Run ruff
+        run: |
+          hatch fmt --check
+      - name: Run mypy
+        run: |
+          hatch run types:check
+
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+        python:
+          - '3.12'
+          - '3.11'
+          - '3.10'
+          - '3.9'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup repository access
+        run: |
+          sed -i s/git+ssh/git+https/ pyproject.toml
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $GH_DEPS_TOKEN"
+        env:
+          GH_DEPS_TOKEN: ${{ secrets.GH_DEPS_TOKEN }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install libopus-dev libvpx-dev
+          pip install hatch
+          hatch run playwright install chromium
+      - name: Run tests
+        run: |
+          hatch test
+
