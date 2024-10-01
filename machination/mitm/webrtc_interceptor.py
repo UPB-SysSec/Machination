@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from aiortc.mediastreams import MediaStreamTrack
     from aiortc.rtcicetransport import RTCIceCandidate
 
-    from machination.client.webrtc import RTCPeerConnection
+    from machination.client.webrtc import RTCOfferOptions, RTCPeerConnection
 
 
 # Monkey-patch aiortc to disable IPv6 (missing REQUESTED-ADDRESS-FAMILY TURN extension)
@@ -240,12 +240,12 @@ class RTCInterceptor:
             self._client_connection.iceConnectionState,
         )
 
-    async def _offer_hook(self, _pc: RTCPeerConnection) -> RTCSessionDescription:
+    async def _offer_hook(self, _pc: RTCPeerConnection, options: RTCOfferOptions) -> RTCSessionDescription:
         """Called when the client attempts to create an offer via the browser API."""
         # Needs to return the offer of our "server connection".
         # Prerequesite: Offer of the browser connection, for the list of media tracks.
-        logging.info("client called createOffer(...)")
-        browser_offer = await self._browser_connection.create_browser_offer()
+        logging.info("client called createOffer(%s)", options)
+        browser_offer = await self._browser_connection.create_browser_offer(options)
         self._browser_local_description = browser_offer
 
         # Place the browser offer into the client connection.

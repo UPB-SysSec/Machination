@@ -3,12 +3,16 @@ from __future__ import annotations
 import dataclasses
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Awaitable, Callable
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, TypeVar
 
 from aioice.candidate import Candidate
 from aiortc import RTCSessionDescription
 from aiortc.rtcconfiguration import RTCConfiguration, RTCIceServer
-from aiortc.rtcicetransport import RTCIceCandidate, candidate_from_aioice, candidate_to_aioice
+from aiortc.rtcicetransport import (
+    RTCIceCandidate,
+    candidate_from_aioice,
+    candidate_to_aioice,
+)
 from pyee.asyncio import AsyncIOEventEmitter
 
 from machination.client.binding import Binding, BindingContext, BindingProvider
@@ -21,6 +25,15 @@ pc_registry: AsyncRegistry[str, RTCPeerConnection] = AsyncRegistry()
 
 
 logger = logging.getLogger(__name__)
+
+K = TypeVar("K")
+V = TypeVar("V")
+
+
+def maybe_none(val: dict[K, V] | None) -> dict[K, V]:
+    if val is None:
+        return {}
+    return val
 
 
 @dataclass
@@ -73,7 +86,9 @@ class RTCBrowserIceCandidate:
         )
 
     @staticmethod
-    def from_ice_candidate_maybe(candidate: RTCIceCandidate | None) -> RTCBrowserIceCandidate | None:
+    def from_ice_candidate_maybe(
+        candidate: RTCIceCandidate | None,
+    ) -> RTCBrowserIceCandidate | None:
         """Convert an ICE candidate from aiortc's representation to an SDP dict."""
         if candidate is None:
             return None
@@ -86,10 +101,30 @@ class RTCBrowserTrack:
     kind: str
 
 
+@dataclass
+class RTCOfferOptions:
+    """Dictionary of options that may be passed to createOffer."""
+
+    iceRestart: bool = False  # noqa: N815
+
+    offerToReceiveAudio: bool = False  # noqa: N815
+    offerToReceiveVideo: bool = False  # noqa: N815
+
+
+@dataclass
+class RTCAnswerOptions:
+    """Dictionary of options that may be passed to createAnswer."""
+
+
 class RTCPeerConnection:
     """Representation of a WebRTC connection in a browser context, with optional hooks."""
 
-    def __init__(self, page: Page, pc_handle: JSHandle, configuration: RTCBrowserConfiguration | None):
+    def __init__(
+        self,
+        page: Page,
+        pc_handle: JSHandle,
+        configuration: RTCBrowserConfiguration | None,
+    ):
         self._page = page
         self._pc_handle = pc_handle
         if configuration is None:
@@ -105,11 +140,15 @@ class RTCPeerConnection:
 
         self.client_track_hook: Callable[[RTCBrowserTrack], None] | None = None
 
-        self.offer_hook: Callable[[RTCPeerConnection], Awaitable[RTCSessionDescription]] | None = None
+        self.offer_hook: Callable[[RTCPeerConnection, RTCOfferOptions], Awaitable[RTCSessionDescription]] | None = None
         self.answer_hook: Callable[[RTCPeerConnection], Awaitable[RTCSessionDescription]] | None = None
 
         self.local_description_hook: (
-            Callable[[RTCPeerConnection, RTCSessionDescription], Awaitable[RTCSessionDescription]] | None
+            Callable[
+                [RTCPeerConnection, RTCSessionDescription],
+                Awaitable[RTCSessionDescription],
+            ]
+            | None
         ) = None
         self.remote_description_hook: Callable[[RTCPeerConnection, RTCSessionDescription], Awaitable[None]] | None = (
             None
@@ -126,11 +165,11 @@ class RTCPeerConnection:
         await self._populate_data()
         return self
 
-    async def on_create_offer(self) -> RTCSessionDescription:
+    async def on_create_offer(self, options: RTCOfferOptions) -> RTCSessionDescription:
         """Called when the client attempts to generate a WebRTC offer."""
         if self.offer_hook is not None:
-            return await self.offer_hook(self)
-        return await self.create_browser_offer()
+            return await self.offer_hook(self, options)
+        return await self.create_browser_offer(options)
 
     async def on_create_answer(self) -> RTCSessionDescription:
         """Called when the client attempts to generate a WebRTC answer."""
@@ -152,9 +191,15 @@ class RTCPeerConnection:
         else:
             await self.set_remote_description(sdp)
 
-    async def create_browser_offer(self) -> RTCSessionDescription:
+    async def create_browser_offer(self, options: RTCOfferOptions | None = None) -> RTCSessionDescription:
         """Get an SDP offer from the browser."""
-        offer_json = await self._pc_handle.evaluate("pc => pc.__machination_create_browser_offer(undefined)")
+        options_dict = {}
+        if options is not None:
+            options_dict = dataclasses.asdict(options)
+
+        offer_json = await self._page.evaluate(
+            "([pc, options]) => pc.__machination_create_browser_offer(options)", [self._pc_handle, options_dict]
+        )
         # logging.info(SessionDescription.parse(offer.sdp).media)
         return RTCSessionDescription(**offer_json)
 
@@ -167,14 +212,16 @@ class RTCPeerConnection:
         """Set the local description in the browser."""
         logger.info("Setting local description: %s", self._mach_id)
         await self._page.evaluate(
-            "([pc, data]) => pc.__machination_set_local_description(data)", [self._pc_handle, dataclasses.asdict(sdp)]
+            "([pc, data]) => pc.__machination_set_local_description(data)",
+            [self._pc_handle, dataclasses.asdict(sdp)],
         )
 
     async def set_remote_description(self, sdp: RTCSessionDescription) -> None:
         """Set the remote description in the browser."""
         logger.info("Setting remote description: %s", self._mach_id)
         await self._page.evaluate(
-            "([pc, data]) => pc.__machination_set_remote_description(data)", [self._pc_handle, dataclasses.asdict(sdp)]
+            "([pc, data]) => pc.__machination_set_remote_description(data)",
+            [self._pc_handle, dataclasses.asdict(sdp)],
         )
 
     async def get_local_description(self) -> RTCSessionDescription:
@@ -312,17 +359,23 @@ class WebRTCContext(BindingProvider, AsyncIOEventEmitter):
 
     @Binding
     async def _machination_webrtc_create_offer(
-        self, _ctx: BindingContext, pc_id: str, _options: None = None
+        self, _ctx: BindingContext, pc_id: str, options_dict: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         """Called when the client attempts to generate an offer."""
+        options = RTCOfferOptions(**maybe_none(options_dict))
+
         pc = await pc_registry.get(pc_id)
-        return dataclasses.asdict(await pc.on_create_offer())
+        return dataclasses.asdict(await pc.on_create_offer(options))
 
     @Binding
     async def _machination_webrtc_create_answer(
-        self, _ctx: BindingContext, pc_id: str, _options: None = None
+        self, _ctx: BindingContext, pc_id: str, options: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         """Called when the client attempts to generate an answer."""
+        if options is not None:
+            logger.info("create_answer: %s", options)
+            logger.warning("Ignored non-standard options in createAnswer: %s", options)
+
         pc = await pc_registry.get(pc_id)
         return dataclasses.asdict(await pc.on_create_answer())
 
@@ -333,6 +386,9 @@ class WebRTCContext(BindingProvider, AsyncIOEventEmitter):
         """Called when the client stores the local description from its offer/answer."""
         # TODO: Missing support for implicit description
         # https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/setLocalDescription#implicit_description
+        if sdp is None:
+            msg = "Implicit local description is not yet supported"
+            raise ValueError(msg)
 
         pc = await pc_registry.get(pc_id)
         return dataclasses.asdict(await pc.on_set_local_description(RTCSessionDescription(**sdp)))
