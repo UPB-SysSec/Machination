@@ -12,7 +12,6 @@ from machination.mitm.webrtc_interceptor import RTCInterceptor
 from machination.systems.abstract_system import Conference, ConferenceSession
 
 if TYPE_CHECKING:
-    from machination.client.webrtc import RTCPeerConnection
     from machination.client.websocket import WebSocket
 
 logging.getLogger().setLevel(logging.INFO)
@@ -54,7 +53,7 @@ class BBBClient(ConferenceSession):
 
         await self._ctx.grant_permissions(["microphone", "camera"])
         self._mctx.on("websocket", self._on_websocket)
-        self._mctx.on("webrtcpeerconnection", self._on_webrtc_pc)
+        self._mctx.on("webrtcpeerconnection", RTCInterceptor.intercept)
 
         # Join the meeting room via Greenlight
         await page.goto(self.meeting.url)
@@ -85,10 +84,6 @@ class BBBClient(ConferenceSession):
     async def _on_websocket(self, ws: WebSocket) -> None:
         ws.client_send_hook = self.on_client_send
         ws.server_send_hook = self.on_server_send
-
-    async def _on_webrtc_pc(self, pc: RTCPeerConnection) -> None:
-        pci = await RTCInterceptor.new(pc)
-        await pci.start_connection()
 
     async def on_server_send(self, ws: WebSocket, data: str) -> None:
         await ws.send_to_client(data)
