@@ -61,6 +61,13 @@ RTCPeerConnection = class RTCPeerConnection extends __RTCPeerConnection {
         return __machination_webrtc_add_ice_candidate(this.__machination_id, ...args);
     }
 
+    createDataChannel(...args) {
+        if (args.length >= 2 && args[1].negotiated == true) {
+            __machination_log("Adding pre-negotiated data channel; this is not yet supported.");
+        }
+        return super.createDataChannel(...args);
+    }
+
     close() {
         // schedules promises in the background
         __machination_log("pc.close called");
