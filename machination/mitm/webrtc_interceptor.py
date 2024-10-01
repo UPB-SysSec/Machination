@@ -62,6 +62,11 @@ class RTCInterceptor:
 
         return self
 
+    @staticmethod
+    async def intercept(pc: RTCPeerConnection) -> None:
+        self = await RTCInterceptor.new(pc)
+        await self.start_connection()
+
     async def _start(self) -> None:
         """Start transferring media between the coupled endpoints."""
 
