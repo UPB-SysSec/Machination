@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 
 import click
 
@@ -14,6 +15,15 @@ logger = logging.getLogger(__name__)
 @click.version_option(version=__version__, prog_name="machination")
 def main() -> None:
     """Web API mocking for security testing."""
+
+    ensure_tmpdirs()
+
+
+def ensure_tmpdirs() -> None:
+    for envvar in ("TMP", "TMPDIR"):
+        tmpdir = os.getenv(envvar)
+        if tmpdir is not None:
+            os.makedirs(tmpdir, exist_ok=True)
 
 
 main.add_command(interactive)
