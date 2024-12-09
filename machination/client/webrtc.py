@@ -417,22 +417,29 @@ class WebRTCContext(BindingProvider, AsyncIOEventEmitter):
         return dataclasses.asdict(await pc.on_set_local_description(RTCSessionDescription(**sdp)))
 
     @Binding
-    async def _machination_webrtc_set_remote_description(self, _ctx: BindingContext, pc_id: str, sdp: Any) -> None:
+    async def _machination_webrtc_set_remote_description(
+        self, _ctx: BindingContext, pc_id: str, sdp: dict[str, Any]
+    ) -> None:
         """Called when the client stores the description it received from its peer."""
         pc = await pc_registry.get(pc_id)
         await pc.on_set_remote_description(RTCSessionDescription(**sdp))
 
     @Binding
-    async def _machination_webrtc_on_icecandidate(self, _ctx: BindingContext, pc_id: str, candidate_dict: Any) -> None:
+    async def _machination_webrtc_on_icecandidate(
+        self, _ctx: BindingContext, pc_id: str, candidate_dict: dict[str, Any]
+    ) -> None:
         """Called when the browser reports a new ICE candidate to the client's RTCPeerConnection."""
         pc = await pc_registry.get(pc_id)
         candidate = RTCBrowserIceCandidate(**candidate_dict).to_ice_candidate() if candidate_dict is not None else None
         await pc.on_ice_candidate_from_browser(candidate)
 
     @Binding
-    async def _machination_webrtc_add_ice_candidate(self, _ctx: BindingContext, pc_id: str, candidate: Any) -> None:
+    async def _machination_webrtc_add_ice_candidate(
+        self, _ctx: BindingContext, pc_id: str, candidate_dict: dict[str, Any]
+    ) -> None:
         """Called when the client reports a new ICE candidate to the browser via its RTCPeerConnection."""
         pc = await pc_registry.get(pc_id)
+        candidate = RTCBrowserIceCandidate(**candidate_dict).to_ice_candidate() if candidate_dict is not None else None
         await pc.on_ice_candidate_from_server(candidate)
 
     @Binding
