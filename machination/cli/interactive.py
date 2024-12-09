@@ -5,7 +5,7 @@ import logging
 from typing import Iterable
 
 import click
-from playwright.async_api import BrowserContext, async_playwright
+from playwright.async_api import BrowserContext, Page, async_playwright
 
 from machination.client.context import new_context
 from machination.misc.async_tools import run_async
@@ -20,6 +20,14 @@ async def wait_for_close(ctx: BrowserContext) -> None:
         await asyncio.sleep(3)
 
 
+class ShortcutsLevel:
+    """Enumeration of the amount of shortcuts attempted by Machination."""
+
+    NONE = 0
+    AUTO_FILL = 1
+    AUTO_JOIN = 2
+
+
 @click.command()
 @click.option("--url", "-u", "urls", metavar="URL", help="Open the given url as a tab.", multiple=True)
 @click.option("--enable-audio/--mute-audio", default=True, help="Whether to enable audio output.")
@@ -29,9 +37,15 @@ async def wait_for_close(ctx: BrowserContext) -> None:
     help="Whether to grant all sites microphone and camera permissions.",
 )
 @click.option("--intercept-webrtc/--no-intercept-webrtc", default=True, help="Whether to intercept WebRTC connections.")
+@click.option(
+    "--attempt-shortcuts",
+    "-f",
+    help="Attempt to apply shortcuts for interactive usage, such as autofilling user name fields.",
+    count=True,
+)
 @run_async
 async def interactive(
-    *, enable_audio: bool, grant_permissions: bool, intercept_webrtc: bool, urls: Iterable[str]
+    *, enable_audio: bool, grant_permissions: bool, intercept_webrtc: bool, urls: Iterable[str], attempt_shortcuts: int
 ) -> None:
     """Start an interactive browser with debug tools.
 
@@ -59,8 +73,18 @@ async def interactive(
         async def new_page_at(url: str) -> None:
             page = await ctx.context.new_page()
             await page.goto(url)
+            if attempt_shortcuts:
+                await run_shortcuts(page, attempt_shortcuts)
 
         asyncio.gather(*[new_page_at(url) for url in urls])
 
         # Wait until all tabs are closed
         await wait_for_close(ctx.context)
+
+
+async def run_shortcuts(page: Page, level: int) -> None:
+    """Run heuristic shortcuts to join meetings on unknown conferencing systems."""
+    if level >= ShortcutsLevel.AUTO_FILL:
+        await page.get_by_role("textbox", name="name").fill("Alice", timeout=10000)
+    if level >= ShortcutsLevel.AUTO_JOIN:
+        await page.get_by_role("button", name="join meeting").click(timeout=10000)
