@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from aiortc.rtcdatachannel import RTCDataChannel
     from aiortc.rtcicetransport import RTCIceCandidate
 
-    from machination.client.webrtc import RTCOfferOptions, RTCPeerConnection
+    from machination.client.webrtc import RTCDataChannelOptions, RTCOfferOptions, RTCPeerConnection
 
 
 # Monkey-patch aiortc to disable IPv6 (missing REQUESTED-ADDRESS-FAMILY TURN extension)
@@ -180,6 +180,8 @@ class RTCInterceptor:
 
         self._browser_connection.local_description_hook = self._local_description_hook
         self._browser_connection.remote_description_hook = self._remote_description_hook
+
+        self._browser_connection.data_channel_hook = self._on_create_data_channel
 
         self._hooks_installed = True
 
@@ -386,8 +388,6 @@ class RTCInterceptor:
         await recorder.start()
         logging.info("Got client track: %s", track)
 
-    # TODO: handle pre-negotiated data channels by hooking the client's createdatachannel
-
     @staticmethod
     def copy_channel_onto(pc: aiortc.RTCPeerConnection, channel: RTCDataChannel) -> RTCDataChannel:
         """Create a new data channel on the given peer connection, based on the settings of the given data channel."""
@@ -435,3 +435,13 @@ class RTCInterceptor:
         server_channel = self.copy_channel_onto(self._server_connection, client_channel)
 
         self._add_datachannel_pair(client_channel, server_channel)
+
+    async def _on_create_data_channel(self, label: str, options: RTCDataChannelOptions) -> None:
+        """Called when the client attempts to add a data channel in the browser."""
+        if not options.negotiated:
+            # Non-negotiated data channels are already handled in the transport.
+            return
+
+        # TODO: handle pre-negotiated data channels
+        logging.info('Client added new out-of-band negotiated data channel "%s"', label)
+        raise NotImplementedError

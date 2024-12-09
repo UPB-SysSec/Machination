@@ -65,6 +65,8 @@ RTCPeerConnection = class RTCPeerConnection extends __RTCPeerConnection {
         if (args.length >= 2 && args[1].negotiated == true) {
             __machination_log("Adding pre-negotiated data channel; this is not yet supported.");
         }
+        // This may be racey if an out-of-band channel is immediately used.
+        __machination_webrtc_create_data_channel(this.__machination_id, ...args)
         return super.createDataChannel(...args);
     }
 
