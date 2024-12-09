@@ -412,13 +412,21 @@ class RTCInterceptor:
 
         def on_client_message(message: bytes | str) -> None:
             logging.info("%s < %s", client_channel, message)
-            server_channel.send(message)
+
+            if server_channel.readyState == "open":
+                server_channel.send(message)
+            else:
+                pass  # TODO: Should try queueing instead, as this is a detectable difference
 
         client_channel.on("message", on_client_message)
 
         def on_server_message(message: bytes | str) -> None:
             logging.info("%s < %s", server_channel, message)
-            client_channel.send(message)
+
+            if client_channel.readyState == "open":
+                client_channel.send(message)
+            else:
+                pass  # TODO: Should try queueing instead, as this is a detectable difference
 
         server_channel.on("message", on_server_message)
 
