@@ -212,7 +212,6 @@ class RTCPeerConnection:
         offer_json = await self._page.evaluate(
             "([pc, options]) => pc.__machination_create_browser_offer(options)", [self._pc_handle, options_dict]
         )
-        # logging.info(SessionDescription.parse(offer.sdp).media)
         return RTCSessionDescription(**offer_json)
 
     async def create_browser_answer(self) -> RTCSessionDescription:
@@ -252,7 +251,6 @@ class RTCPeerConnection:
 
     async def set_client_local_description(self, sdp: RTCSessionDescription) -> None:
         """Set the value of the localDescription field that is exposed to the client running in the browser."""
-        logger.info("set client local description")
         await self._page.evaluate(
             "([pc, data]) => pc.__machination_set_client_local_description(data)",
             [self._pc_handle, dataclasses.asdict(sdp)],

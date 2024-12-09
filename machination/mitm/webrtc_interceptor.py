@@ -198,15 +198,13 @@ class RTCInterceptor:
 
         # Place the browser offer into the client connection.
         # The client connection answer will be provided to the browser connection in set_remote_description.
-        logging.info("browser offer:")
-        logging.info("%s", browser_offer.sdp)
+        logging.debug("browser offer: %s", browser_offer.sdp)
         await self._client_connection.setRemoteDescription(browser_offer)
-        logging.info("%s", self._client_connection.getTransceivers()[0]._offerDirection)  # type: ignore[attr-defined]  # noqa: SLF001
 
         # Prepare the state of _server_connection to create the offer.
         await self.ensure_tracks(self._server_connection, SessionDescription.parse(browser_offer.sdp), source="browser")
         to_server_offer = await self._server_connection.createOffer()
-        logging.info("To server offer: %s", to_server_offer.sdp)
+        logging.debug("Generated to server offer: %s", to_server_offer.sdp)
         return to_server_offer
 
     async def _answer_hook(self, _pc: RTCPeerConnection) -> RTCSessionDescription:
@@ -261,9 +259,10 @@ class RTCInterceptor:
         logging.info("client called setRemoteDescription(...): %s", _pc.mach_id)
 
         # SDP received from the media server, destined for our server connection.
-        logging.warning(self._server_connection.localDescription)
-        logging.warning(sdp.type)
-        logging.warning(sdp.sdp)
+        logging.debug(
+            "Current local description of our server connection: %s", self._server_connection.localDescription
+        )
+        logging.debug("Should be updated to mactch the following %s: %s", sdp.type, sdp.sdp)
 
         _server_remote_description_task = asyncio.create_task(self._server_connection.setRemoteDescription(sdp))  # noqa: RUF006
 
@@ -277,7 +276,8 @@ class RTCInterceptor:
             raise ValueError
 
         await self._client_connection.setLocalDescription(client_sdp)
-        logging.info("Setting remote description in browser: %s", self._client_connection.localDescription.sdp)
+
+        logging.debug("Setting remote description in browser: %s", self._client_connection.localDescription.sdp)
         await self._browser_connection.set_remote_description(self._client_connection.localDescription)
 
     async def ensure_tracks(self, target: aiortc.RTCPeerConnection, sdp: SessionDescription, source: str) -> None:
@@ -288,18 +288,11 @@ class RTCInterceptor:
 
         msid_map = self._client_msid_map if source == "browser" else self._server_msid_map
 
-        logging.info("ensure_tracks")
-        logging.info("client_msid_map: %s", self._client_msid_map)
-        logging.info("server_msid_map: %s", self._server_msid_map)
-        logging.info("msid_map: %s", msid_map)
-
         for media in sdp.media:
             direction = media.direction or "sendrecv"
 
             # We use msid for deduplication and it may be mandated by WebRTC. Therefore, we require it to be present.
             if media.msid is None:
-                logging.warning(media)
-                logging.warning(sdp)
                 continue
 
             # Also populate if there is no track
