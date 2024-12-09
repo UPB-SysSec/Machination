@@ -2,14 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, Any
 
 import aiortc
 from aiortc import RTCSessionDescription
 from aiortc.rtcconfiguration import RTCConfiguration, RTCIceServer
 from aiortc.sdp import SessionDescription
 
-from machination.client.binding import log_errors
 from machination.media.debug import MediaBlackhole
 from machination.media.placeholder import make_placeholder_loop
 
@@ -73,62 +72,6 @@ class RTCInterceptor:
     async def _start(self) -> None:
         """Start transferring media between the coupled endpoints."""
 
-    async def log_task(self) -> NoReturn:
-        """Background task for logging information about this object."""
-        while True:
-            await self.log_stats()
-            await asyncio.sleep(10)
-
-    @log_errors
-    async def log_stats(self) -> None:
-        """Log current stats of this RTCInterceptor and its connections."""
-        logging.info("RTCInterceptor(...)")
-        logging.info(
-            "- server connection: %s %s %s",
-            self._server_connection.connectionState,
-            self._server_connection.iceConnectionState,
-            self._server_connection.iceGatheringState,
-        )
-        for t in self._server_connection.getTransceivers():
-            dtls_transport = t._transport  # type: ignore[attr-defined]  # noqa: SLF001
-            ice_transport = dtls_transport.transport
-            logging.info("  - %s %s", dtls_transport.state, t.currentDirection)
-
-            logging.info(
-                "    %s %s",
-                ice_transport.iceGatherer.getLocalCandidates(),
-                t in self._client_connection._RTCPeerConnection__remoteIce,  # type: ignore[attr-defined]  # noqa: SLF001
-            )
-            logging.info("    %s", t._offerDirection)  # type: ignore[attr-defined]  # noqa: SLF001
-            logging.info("    %s", t.direction)
-            logging.info("    %s", t.mid)
-            for codec in t._codecs:  # type: ignore[attr-defined]  # noqa: SLF001
-                logging.info("    %r", codec)
-        logging.info("DTLS transports:")
-        for dtls_transport in self._server_connection._RTCPeerConnection__dtlsTransports:  # type: ignore[attr-defined]  # noqa: SLF001
-            logging.info("- %s %s", dtls_transport, dtls_transport.state)
-        logging.info(
-            "- client connection: %s %s %s",
-            self._client_connection.connectionState,
-            self._client_connection.iceConnectionState,
-            self._client_connection.iceGatheringState,
-        )
-        for t in self._client_connection.getTransceivers():
-            dtls_transport = t._transport  # type: ignore[attr-defined]  # noqa: SLF001
-            ice_transport = dtls_transport.transport
-            logging.info("  - %s %s", dtls_transport.state, t.currentDirection)
-
-            logging.info(
-                "    %s %s",
-                ice_transport.iceGatherer.getLocalCandidates(),
-                t in self._client_connection._RTCPeerConnection__remoteIce,  # type: ignore[attr-defined]  # noqa: SLF001
-            )
-            logging.info("    %s", t._offerDirection)  # type: ignore[attr-defined]  # noqa: SLF001
-            logging.info("    %s", t.direction)
-            logging.info("    %s", t.mid)
-            for codec in t._codecs:  # type: ignore[attr-defined]  # noqa: SLF001
-                logging.info("    %r", codec)
-
     async def start_connection(self) -> None:
         """Prepare the connections to the browser and the server."""
 
@@ -140,8 +83,6 @@ class RTCInterceptor:
 
         self._server_connection = aiortc.RTCPeerConnection(configuration)
         self._client_connection = aiortc.RTCPeerConnection()
-
-        self._log_task = asyncio.create_task(self.log_task())
 
         if not self._hooks_installed:
             raise ValueError
@@ -228,12 +169,10 @@ class RTCInterceptor:
     async def _on_server_connection_state(self) -> None:
         """Called when aiortc changes the connection state for the server connection."""
         logging.info("server: connectionstatechange: %s", self._server_connection.connectionState)
-        await self.log_stats()
 
     async def _on_client_connection_state(self) -> None:
         """Called when aiortc changes the connection state for the client connection."""
         logging.info("client: connectionstatechange: %s", self._client_connection.connectionState)
-        await self.log_stats()
 
     async def _on_server_ice_connection_state(self) -> None:
         """Called when aiortc changes the ICE connection state for the server connection."""
