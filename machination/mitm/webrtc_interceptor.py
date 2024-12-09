@@ -10,7 +10,8 @@ from aiortc.rtcconfiguration import RTCConfiguration, RTCIceServer
 from aiortc.sdp import SessionDescription
 
 from machination.media.debug import MediaBlackhole
-from machination.media.placeholder import make_placeholder_loop
+from machination.mitm.sdp import check_description_consistency
+from machination.mitm.streams import ensure_tracks
 
 if TYPE_CHECKING:
     from aiortc.mediastreams import MediaStreamTrack
@@ -49,8 +50,6 @@ class RTCInterceptor:
 
     def __init__(self, pc: RTCPeerConnection) -> None:
         self._browser_connection = pc
-        self._client_msid_map: dict[str, MediaStreamTrack] = {}
-        self._server_msid_map: dict[str, MediaStreamTrack] = {}
 
         self._datachannel_map: dict[RTCDataChannel, RTCDataChannel] = {}
 
@@ -66,6 +65,7 @@ class RTCInterceptor:
 
     @staticmethod
     async def intercept(pc: RTCPeerConnection) -> None:
+        """Start intercepting the given RTCPeerConnection."""
         self = await RTCInterceptor.new(pc)
         await self.start_connection()
 
@@ -193,6 +193,8 @@ class RTCInterceptor:
         # Needs to return the offer of our "server connection".
         # Prerequesite: Offer of the browser connection, for the list of media tracks.
         logging.info("client called createOffer(%s)", options)
+
+        # We do not handle options.offerToReceive{audio,video} here. The browser handles them, and we add the tracks from its offer via ensure_tracks.
         browser_offer = await self._browser_connection.create_browser_offer(options)
         self._browser_local_description = browser_offer
 
@@ -202,8 +204,9 @@ class RTCInterceptor:
         await self._client_connection.setRemoteDescription(browser_offer)
 
         # Prepare the state of _server_connection to create the offer.
-        await self.ensure_tracks(self._server_connection, SessionDescription.parse(browser_offer.sdp), source="browser")
+        await self.ensure_tracks(self._server_connection, SessionDescription.parse(browser_offer.sdp))
         to_server_offer = await self._server_connection.createOffer()
+        check_description_consistency(browser_offer, to_server_offer)
         logging.debug("Generated to server offer: %s", to_server_offer.sdp)
         return to_server_offer
 
@@ -219,11 +222,9 @@ class RTCInterceptor:
         # Place the browser answer into the client connection. All ready for browser <=> client.
         await self._client_connection.setRemoteDescription(browser_answer)
 
-        await self.ensure_tracks(
-            self._server_connection, SessionDescription.parse(browser_answer.sdp), source="browser"
-        )
-
+        await self.ensure_tracks(self._server_connection, SessionDescription.parse(browser_answer.sdp))
         answer = await self._server_connection.createAnswer()
+        check_description_consistency(browser_answer, answer)
         await self._server_connection.setLocalDescription(answer)
         await self._browser_connection.set_client_local_description(self._server_connection.localDescription)
         return self._server_connection.localDescription
@@ -254,7 +255,7 @@ class RTCInterceptor:
 
         return sdp  # self._server_connection.localDescription
 
-    async def _remote_description_hook(self, _pc: RTCPeerConnection, sdp: RTCSessionDescription) -> None:
+    async def _remote_description_hook(self, _pc: RTCPeerConnection, server_sdp: RTCSessionDescription) -> None:
         """Called when the client attempts to save its remote description via the browser API."""
         logging.info("client called setRemoteDescription(...): %s", _pc.mach_id)
 
@@ -262,49 +263,32 @@ class RTCInterceptor:
         logging.debug(
             "Current local description of our server connection: %s", self._server_connection.localDescription
         )
-        logging.debug("Should be updated to mactch the following %s: %s", sdp.type, sdp.sdp)
+        logging.debug("Should be updated to mactch the following %s: %s", server_sdp.type, server_sdp.sdp)
 
-        _server_remote_description_task = asyncio.create_task(self._server_connection.setRemoteDescription(sdp))  # noqa: RUF006
+        _server_remote_description_task = asyncio.create_task(self._server_connection.setRemoteDescription(server_sdp))  # noqa: RUF006
 
-        if sdp.type == "offer":
-            await self.ensure_tracks(self._client_connection, SessionDescription.parse(sdp.sdp), source="server")
+        if server_sdp.type == "offer":
+            await self.ensure_tracks(self._client_connection, SessionDescription.parse(server_sdp.sdp))
             client_sdp = await self._client_connection.createOffer()
-        elif sdp.type == "answer":
-            await self.ensure_tracks(self._client_connection, SessionDescription.parse(sdp.sdp), source="server")
+        elif server_sdp.type == "answer":
+            await self.ensure_tracks(self._client_connection, SessionDescription.parse(server_sdp.sdp))
             client_sdp = await self._client_connection.createAnswer()
         else:
             raise ValueError
+        check_description_consistency(server_sdp, client_sdp)
 
         await self._client_connection.setLocalDescription(client_sdp)
 
         logging.debug("Setting remote description in browser: %s", self._client_connection.localDescription.sdp)
         await self._browser_connection.set_remote_description(self._client_connection.localDescription)
 
-    async def ensure_tracks(self, target: aiortc.RTCPeerConnection, sdp: SessionDescription, source: str) -> None:
-        """Ensure that all tracks from the given offer are present in the target peer connection.
+    async def ensure_tracks(self, target: aiortc.RTCPeerConnection, sdp: SessionDescription) -> None:
+        """Ensure that all tracks from the given offer or answer are present in the target peer connection.
 
         This adds placeholder tracks (may be replaced by relay tracks) to the target for all media entries that are
         missing in the target peer connection."""
 
-        msid_map = self._client_msid_map if source == "browser" else self._server_msid_map
-
-        for media in sdp.media:
-            direction = media.direction or "sendrecv"
-
-            # We use msid for deduplication and it may be mandated by WebRTC. Therefore, we require it to be present.
-            if media.msid is None:
-                continue
-
-            # Also populate if there is no track
-            if msid_map.get(media.msid, None) is None:
-                # Create a placeholder track to add to the connection.
-                track = make_placeholder_loop(kind=media.kind)
-                direction = "sendrecv"
-                logging.info("Adding new track: %s %s", track, direction)
-                target.addTrack(track)
-
-                # Store track for future deduplication
-                msid_map[media.msid] = track
+        return await ensure_tracks(target, sdp)
 
     async def _on_server_track(self, track: MediaStreamTrack) -> None:
         """Called aiortc receives a new track on the server connection."""
