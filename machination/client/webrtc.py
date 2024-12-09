@@ -31,6 +31,7 @@ V = TypeVar("V")
 
 
 def maybe_none(val: dict[K, V] | None) -> dict[K, V]:
+    """Return the given dict or an empty dict if the given value is None."""
     if val is None:
         return {}
     return val
@@ -109,6 +110,9 @@ class RTCOfferOptions:
 
     offerToReceiveAudio: bool = False  # noqa: N815
     offerToReceiveVideo: bool = False  # noqa: N815
+
+    offerAudio: bool = False  # noqa: N815
+    offerVideo: bool = False  # noqa: N815
 
 
 @dataclass
@@ -350,13 +354,14 @@ class WebRTCContext(BindingProvider, AsyncIOEventEmitter):
         pc_handle = await pc_args_handle.evaluate_handle("pc_args => pc_args.object")
         args = await pc_args_handle.evaluate("pc_args => pc_args.args")
 
+        if len(args) >= 3 or (len(args) >= 2 and args[1] is not None and list(args[1].keys()) != ["optional"]):  # noqa: PLR2004
+            msg = f"Unsupported options for RTCPeerConnection: {args[1:]}"
+            raise ValueError(msg)
+
         if len(args) == 0:
             configuration = None
-        elif len(args) == 1:
+        elif len(args) in (1, 2):
             configuration = RTCBrowserConfiguration.from_dict(args[0])
-        else:
-            raise ValueError
-
         pc = await RTCPeerConnection.new(ctx.page, pc_handle, configuration)
         self.emit("webrtcpeerconnection", pc)
 
