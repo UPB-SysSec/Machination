@@ -116,6 +116,16 @@ class RTCAnswerOptions:
     """Dictionary of options that may be passed to createAnswer."""
 
 
+@dataclass
+class RTCDataChannelOptions:
+    ordered: bool = True
+    maxPacketLifeTime: int | None = None  # noqa: N815
+    maxRetransmits: int | None = None  # noqa: N815
+    protocol: str = ""
+    negotiated: bool = False
+    id: int | None = None
+
+
 class RTCPeerConnection:
     """Representation of a WebRTC connection in a browser context, with optional hooks."""
 
@@ -153,6 +163,8 @@ class RTCPeerConnection:
         self.remote_description_hook: Callable[[RTCPeerConnection, RTCSessionDescription], Awaitable[None]] | None = (
             None
         )
+
+        self.data_channel_hook: Callable[[str, RTCDataChannelOptions], Awaitable[None]] | None = None
 
         self._mach_id: str | None = None
 
@@ -291,6 +303,14 @@ class RTCPeerConnection:
             [self._pc_handle, data],
         )
 
+    async def create_data_channel(self, label: str, options: RTCDataChannelOptions) -> None:
+        """Called when the client calls createDataChannel."""
+        if self.data_channel_hook is not None:
+            await self.data_channel_hook(label, options)
+
+        if options.negotiated:
+            logger.info('Out of band data channel "%s"registered.', label)
+
     async def close(self) -> None:
         """Close the browser side of the connection."""
         await self._pc_handle.evaluate(
@@ -411,6 +431,16 @@ class WebRTCContext(BindingProvider, AsyncIOEventEmitter):
         """Called when the client reports a new ICE candidate to the browser via its RTCPeerConnection."""
         pc = await pc_registry.get(pc_id)
         await pc.on_ice_candidate_from_server(candidate)
+
+    @Binding
+    async def _machination_webrtc_create_data_channel(
+        self, _ctx: BindingContext, pc_id: str, label: str, options_dict: dict[str, Any] | None
+    ) -> None:
+        """Called when the client reports a new ICE candidate to the browser via its RTCPeerConnection."""
+        pc = await pc_registry.get(pc_id)
+        options = RTCDataChannelOptions(**maybe_none(options_dict))
+
+        await pc.create_data_channel(label, options)
 
     @Binding
     async def _machination_webrtc_close(self, _ctx: BindingContext, pc_id: str) -> None:
