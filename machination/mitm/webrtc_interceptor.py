@@ -407,28 +407,33 @@ class RTCInterceptor:
             msg = "New data channel should not be present in datachannel_map."
             raise ValueError(msg)
 
-        self._datachannel_map[server_channel] = client_channel
+        def bind_channel_with_queue(
+            from_channel: RTCDataChannel, to_channel: RTCDataChannel, *, bind_close: bool = True
+        ) -> None:
+            waiting_queue: list[bytes | str] = []
+
+            @to_channel.listens_to("open")
+            def to_channel_ready() -> None:
+                for msg in waiting_queue:
+                    to_channel.send(msg)
+
+            @from_channel.listens_to("message")
+            def on_message(msg: bytes | str) -> None:
+                logging.info("%s > %s", from_channel, msg)
+
+                if to_channel.readyState == "open":
+                    to_channel.send(msg)
+                else:
+                    waiting_queue.append(msg)
+
+            if bind_close:
+                from_channel.add_listener("close", lambda: to_channel.close())
+
         self._datachannel_map[client_channel] = server_channel
+        self._datachannel_map[server_channel] = client_channel
 
-        def on_client_message(message: bytes | str) -> None:
-            logging.info("%s < %s", client_channel, message)
-
-            if server_channel.readyState == "open":
-                server_channel.send(message)
-            else:
-                pass  # TODO: Should try queueing instead, as this is a detectable difference
-
-        client_channel.on("message", on_client_message)
-
-        def on_server_message(message: bytes | str) -> None:
-            logging.info("%s < %s", server_channel, message)
-
-            if client_channel.readyState == "open":
-                client_channel.send(message)
-            else:
-                pass  # TODO: Should try queueing instead, as this is a detectable difference
-
-        server_channel.on("message", on_server_message)
+        bind_channel_with_queue(client_channel, server_channel)
+        bind_channel_with_queue(server_channel, client_channel)
 
     async def _on_server_datachannel(self, server_channel: RTCDataChannel) -> None:
         """Called when the server opens a new data channel."""
