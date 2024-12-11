@@ -7,16 +7,16 @@ from typing import TYPE_CHECKING, Any
 import aiortc
 from aiortc import RTCSessionDescription
 from aiortc.rtcconfiguration import RTCConfiguration, RTCIceServer
-from aiortc.sdp import SessionDescription
 
 from machination.media.debug import MediaBlackhole
-from machination.mitm.sdp import check_description_consistency
+from machination.mitm.sdp import check_description_consistency, sdp_parse
 from machination.mitm.streams import ensure_tracks
 
 if TYPE_CHECKING:
     from aiortc.mediastreams import MediaStreamTrack
     from aiortc.rtcdatachannel import RTCDataChannel
     from aiortc.rtcicetransport import RTCIceCandidate
+    from aiortc.sdp import SessionDescription
 
     from machination.client.webrtc import RTCDataChannelOptions, RTCOfferOptions, RTCPeerConnection
 
@@ -204,7 +204,7 @@ class RTCInterceptor:
         await self._client_connection.setRemoteDescription(browser_offer)
 
         # Prepare the state of _server_connection to create the offer.
-        await self.ensure_tracks(self._server_connection, SessionDescription.parse(browser_offer.sdp))
+        await self.ensure_tracks(self._server_connection, sdp_parse(browser_offer))
         to_server_offer = await self._server_connection.createOffer()
         check_description_consistency(browser_offer, to_server_offer)
         logging.debug("Generated to server offer: %s", to_server_offer.sdp)
@@ -222,7 +222,7 @@ class RTCInterceptor:
         # Place the browser answer into the client connection. All ready for browser <=> client.
         await self._client_connection.setRemoteDescription(browser_answer)
 
-        await self.ensure_tracks(self._server_connection, SessionDescription.parse(browser_answer.sdp))
+        await self.ensure_tracks(self._server_connection, sdp_parse(browser_answer))
         answer = await self._server_connection.createAnswer()
         check_description_consistency(browser_answer, answer)
         await self._server_connection.setLocalDescription(answer)
@@ -233,7 +233,7 @@ class RTCInterceptor:
         self, _pc: RTCPeerConnection, sdp: RTCSessionDescription
     ) -> RTCSessionDescription:
         """Called when the client attempts to save its local description via the browser API."""
-        logging.info("client called setLocalDescription(...): %s", _pc.mach_id)
+        logging.info("client called setLocalDescription(<%s>): %s", sdp.type, _pc.mach_id)
 
         # In the browser, createOffer/createAnswer returned our modified SDP offer/answer from the server connection.
         # Therefore, whatever the client did to it, it should remain compatible with our server connection.
@@ -257,21 +257,21 @@ class RTCInterceptor:
 
     async def _remote_description_hook(self, _pc: RTCPeerConnection, server_sdp: RTCSessionDescription) -> None:
         """Called when the client attempts to save its remote description via the browser API."""
-        logging.info("client called setRemoteDescription(...): %s", _pc.mach_id)
+        logging.info("client called setRemoteDescription(<%s>): %s", server_sdp.type, _pc.mach_id)
 
         # SDP received from the media server, destined for our server connection.
         logging.debug(
             "Current local description of our server connection: %s", self._server_connection.localDescription
         )
-        logging.debug("Should be updated to mactch the following %s: %s", server_sdp.type, server_sdp.sdp)
+        logging.debug("Should be updated to match the following %s: %s", server_sdp.type, server_sdp.sdp)
 
         _server_remote_description_task = asyncio.create_task(self._server_connection.setRemoteDescription(server_sdp))  # noqa: RUF006
 
         if server_sdp.type == "offer":
-            await self.ensure_tracks(self._client_connection, SessionDescription.parse(server_sdp.sdp))
+            await self.ensure_tracks(self._client_connection, sdp_parse(server_sdp))
             client_sdp = await self._client_connection.createOffer()
         elif server_sdp.type == "answer":
-            await self.ensure_tracks(self._client_connection, SessionDescription.parse(server_sdp.sdp))
+            await self.ensure_tracks(self._client_connection, sdp_parse(server_sdp))
             client_sdp = await self._client_connection.createAnswer()
         else:
             raise ValueError

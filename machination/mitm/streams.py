@@ -73,6 +73,11 @@ async def ensure_tracks(target: RTCPeerConnection, sdp: SessionDescription) -> N
     This adds placeholder tracks (may be replaced by relay tracks) to the target for all media entries that are
     missing in the target peer connection."""
 
+    if sdp.type is None:
+        raise ValueError
+    if sdp.type not in ("offer", "answer"):
+        raise NotImplementedError
+
     if target.localDescription is not None:
         local_sdp = sdp_parse(target.localDescription)
         local_media_list = local_sdp.media
