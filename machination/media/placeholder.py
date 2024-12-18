@@ -16,11 +16,10 @@ class ColorVideoStreamTrack(VideoStreamTrack):
     A video track that returns an animated color placeholder.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, height: int = 360, width: int = 480) -> None:
         super().__init__()
         self.counter = 0
         self.num_frames = 30
-        height, width = 480, 640
 
         self.frames = []
         for k in range(self.num_frames):
