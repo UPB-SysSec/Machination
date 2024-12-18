@@ -260,6 +260,13 @@ class RTCPeerConnection:
             [self._pc_handle, dataclasses.asdict(sdp)],
         )
 
+    async def set_client_remote_description(self, sdp: RTCSessionDescription) -> None:
+        """Set the value of the remoteDescription field that is exposed to the client running in the browser."""
+        await self._page.evaluate(
+            "([pc, data]) => pc.__machination_set_client_remote_description(data)",
+            [self._pc_handle, dataclasses.asdict(sdp)],
+        )
+
     async def on_ice_candidate_from_browser(self, candidate: RTCIceCandidate | None) -> None:
         """Called when the browser reports a new IDE candidate to the client.
 

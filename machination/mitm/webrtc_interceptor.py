@@ -265,7 +265,7 @@ class RTCInterceptor:
         )
         logging.debug("Should be updated to match the following %s: %s", server_sdp.type, server_sdp.sdp)
 
-        _server_remote_description_task = asyncio.create_task(self._server_connection.setRemoteDescription(server_sdp))  # noqa: RUF006
+        await self._server_connection.setRemoteDescription(server_sdp)
 
         if server_sdp.type == "offer":
             await self.ensure_tracks(self._client_connection, sdp_parse(server_sdp))
@@ -280,6 +280,7 @@ class RTCInterceptor:
         await self._client_connection.setLocalDescription(client_sdp)
 
         logging.debug("Setting remote description in browser: %s", self._client_connection.localDescription.sdp)
+        await self._browser_connection.set_client_remote_description(server_sdp)
         await self._browser_connection.set_remote_description(self._client_connection.localDescription)
 
     async def ensure_tracks(self, target: aiortc.RTCPeerConnection, sdp: SessionDescription) -> None:
