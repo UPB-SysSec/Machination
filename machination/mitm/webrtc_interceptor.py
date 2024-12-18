@@ -33,6 +33,7 @@ def _connection_kwargs(servers: list[RTCIceServer]) -> dict[str, Any]:
 
 aiortc.rtcicetransport.connection_kwargs = _connection_kwargs
 
+logger = logging.getLogger(__name__)
 
 # Silence ICE status messages at the INFO level
 logging.getLogger("aioice.ice").setLevel(logging.WARNING)
@@ -75,8 +76,8 @@ class RTCInterceptor:
     async def start_connection(self) -> None:
         """Prepare the connections to the browser and the server."""
 
-        logging.info("Browser configuration:")
-        logging.info(self._browser_connection.configuration)
+        logger.info("Browser configuration:")
+        logger.info(self._browser_connection.configuration)
 
         configuration = self._browser_connection.configuration.to_aiortc_configuration()
         configuration = RTCConfiguration([])  # Omit ICE servers to force direct server connection.
@@ -154,36 +155,36 @@ class RTCInterceptor:
 
     async def _on_server_ice_gathering(self) -> None:
         """Called when aiortc changes the ICE gathering state for the server connection."""
-        logging.info(
+        logger.info(
             "server: icegatheringstatechange: %s",
             self._server_connection.iceGatheringState,
         )
 
     async def _on_client_ice_gathering(self) -> None:
         """Called when aiortc changes the ICE gathering state for the client connection."""
-        logging.info(
+        logger.info(
             "client: icegatheringstatechange: %s",
             self._client_connection.iceGatheringState,
         )
 
     async def _on_server_connection_state(self) -> None:
         """Called when aiortc changes the connection state for the server connection."""
-        logging.info("server: connectionstatechange: %s", self._server_connection.connectionState)
+        logger.info("server: connectionstatechange: %s", self._server_connection.connectionState)
 
     async def _on_client_connection_state(self) -> None:
         """Called when aiortc changes the connection state for the client connection."""
-        logging.info("client: connectionstatechange: %s", self._client_connection.connectionState)
+        logger.info("client: connectionstatechange: %s", self._client_connection.connectionState)
 
     async def _on_server_ice_connection_state(self) -> None:
         """Called when aiortc changes the ICE connection state for the server connection."""
-        logging.info(
+        logger.info(
             "server: iceconnectionstatechange: %s",
             self._server_connection.iceConnectionState,
         )
 
     async def _on_client_ice_connection_state(self) -> None:
         """Called when aiortc changes the ICE connection state for the client connection."""
-        logging.info(
+        logger.info(
             "client: iceconnectionstatechange: %s",
             self._client_connection.iceConnectionState,
         )
@@ -192,7 +193,7 @@ class RTCInterceptor:
         """Called when the client attempts to create an offer via the browser API."""
         # Needs to return the offer of our "server connection".
         # Prerequesite: Offer of the browser connection, for the list of media tracks.
-        logging.info("client called createOffer(%s)", options)
+        logger.info("client called createOffer(%s)", options)
 
         # We do not handle options.offerToReceive{audio,video} here. The browser handles them, and we add the tracks from its offer via ensure_tracks.
         browser_offer = await self._browser_connection.create_browser_offer(options)
@@ -200,19 +201,19 @@ class RTCInterceptor:
 
         # Place the browser offer into the client connection.
         # The client connection answer will be provided to the browser connection in set_remote_description.
-        logging.debug("browser offer: %s", browser_offer.sdp)
+        logger.debug("browser offer: %s", browser_offer.sdp)
         await self._client_connection.setRemoteDescription(browser_offer)
 
         # Prepare the state of _server_connection to create the offer.
         await self.ensure_tracks(self._server_connection, sdp_parse(browser_offer))
         to_server_offer = await self._server_connection.createOffer()
         check_description_consistency(browser_offer, to_server_offer)
-        logging.debug("Generated to server offer: %s", to_server_offer.sdp)
+        logger.debug("Generated to server offer: %s", to_server_offer.sdp)
         return to_server_offer
 
     async def _answer_hook(self, _pc: RTCPeerConnection) -> RTCSessionDescription:
         """Called when the client attempts to create an answer via the browser API."""
-        logging.info("client called createAnswer(...)")
+        logger.info("client called createAnswer(...)")
         # Needs to return the answer of our "server connection"
         # Prerequisite: Media server offer saved in the server connection.
         #               (done in _remote_description_hook)
@@ -233,7 +234,7 @@ class RTCInterceptor:
         self, _pc: RTCPeerConnection, sdp: RTCSessionDescription
     ) -> RTCSessionDescription:
         """Called when the client attempts to save its local description via the browser API."""
-        logging.info("client called setLocalDescription(<%s>): %s", sdp.type, _pc.mach_id)
+        logger.info("client called setLocalDescription(<%s>): %s", sdp.type, _pc.mach_id)
 
         # In the browser, createOffer/createAnswer returned our modified SDP offer/answer from the server connection.
         # Therefore, whatever the client did to it, it should remain compatible with our server connection.
@@ -257,13 +258,11 @@ class RTCInterceptor:
 
     async def _remote_description_hook(self, _pc: RTCPeerConnection, server_sdp: RTCSessionDescription) -> None:
         """Called when the client attempts to save its remote description via the browser API."""
-        logging.info("client called setRemoteDescription(<%s>): %s", server_sdp.type, _pc.mach_id)
+        logger.info("client called setRemoteDescription(<%s>): %s", server_sdp.type, _pc.mach_id)
 
         # SDP received from the media server, destined for our server connection.
-        logging.debug(
-            "Current local description of our server connection: %s", self._server_connection.localDescription
-        )
-        logging.debug("Should be updated to match the following %s: %s", server_sdp.type, server_sdp.sdp)
+        logger.debug("Current local description of our server connection: %s", self._server_connection.localDescription)
+        logger.debug("Should be updated to match the following %s: %s", server_sdp.type, server_sdp.sdp)
 
         await self._server_connection.setRemoteDescription(server_sdp)
 
@@ -279,7 +278,7 @@ class RTCInterceptor:
 
         await self._client_connection.setLocalDescription(client_sdp)
 
-        logging.debug("Setting remote description in browser: %s", self._client_connection.localDescription.sdp)
+        logger.debug("Setting remote description in browser: %s", self._client_connection.localDescription.sdp)
         await self._browser_connection.set_client_remote_description(server_sdp)
         await self._browser_connection.set_remote_description(self._client_connection.localDescription)
 
@@ -296,14 +295,14 @@ class RTCInterceptor:
         recorder = MediaBlackhole(name="from_server")
         recorder.addTrack(track)
         await recorder.start()
-        logging.info("Got server track: %s", track)
+        logger.info("Got server track: %s", track)
 
     async def _on_client_track(self, track: MediaStreamTrack) -> None:
         """Called aiortc receives a new track on the client connection."""
         recorder = MediaBlackhole(name="from_client")
         recorder.addTrack(track)
         await recorder.start()
-        logging.info("Got client track: %s", track)
+        logger.info("Got client track: %s", track)
 
     @staticmethod
     def copy_channel_onto(pc: aiortc.RTCPeerConnection, channel: RTCDataChannel) -> RTCDataChannel:
@@ -336,7 +335,7 @@ class RTCInterceptor:
 
             @from_channel.listens_to("message")
             def on_message(msg: bytes | str) -> None:
-                logging.info("%s > %s", from_channel, msg)
+                logger.info("%s > %s", from_channel, msg)
 
                 if to_channel.readyState == "open":
                     to_channel.send(msg)
@@ -354,14 +353,14 @@ class RTCInterceptor:
 
     async def _on_server_datachannel(self, server_channel: RTCDataChannel) -> None:
         """Called when the server opens a new data channel."""
-        logging.info("Received new data channel from server: %s", server_channel)
+        logger.info("Received new data channel from server: %s", server_channel)
         client_channel = self.copy_channel_onto(self._client_connection, server_channel)
 
         self._add_datachannel_pair(client_channel, server_channel)
 
     async def _on_client_datachannel(self, client_channel: RTCDataChannel) -> None:
         """Called when the client opens a new data channel."""
-        logging.info("Received new data channel from client: %s", client_channel)
+        logger.info("Received new data channel from client: %s", client_channel)
         server_channel = self.copy_channel_onto(self._server_connection, client_channel)
 
         self._add_datachannel_pair(client_channel, server_channel)
@@ -373,5 +372,5 @@ class RTCInterceptor:
             return
 
         # TODO: handle pre-negotiated data channels
-        logging.info('Client added new out-of-band negotiated data channel "%s"', label)
+        logger.info('Client added new out-of-band negotiated data channel "%s"', label)
         raise NotImplementedError
