@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 from typing import Iterable
 
 import click
@@ -51,7 +50,6 @@ async def interactive(
 
     By default, this enables all of machination's JavaScript injection.
     """
-    logging.getLogger("root").setLevel(logging.INFO)
 
     ignored_args = []
     if enable_audio:
