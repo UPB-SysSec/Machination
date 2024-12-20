@@ -10,7 +10,7 @@ from aiortc.rtcpeerconnection import CODECS, find_common_codecs
 
 from machination.media.placeholder import make_placeholder_loop
 from machination.misc.data import zip_right
-from machination.mitm.sdp import direction_sending, extract_msid, random_msid, sdp_parse
+from machination.mitm.sdp import direction_sending, extract_msid, sdp_parse
 
 if TYPE_CHECKING:
     from aiortc.sdp import MediaDescription, SessionDescription
@@ -35,19 +35,14 @@ def set_stream_id(sender: RTCRtpSender, stream_id: str) -> RTCRtpSender:
     return sender
 
 
-def get_track_id(track: MediaStreamTrack) -> str:
-    """Returns the track id of the given track."""
-    return cast(str, track._id)  # type: ignore[attr-defined] # noqa: SLF001
+def get_track_id(sender: RTCRtpSender) -> str:
+    """Returns the track id of the given sender."""
+    return cast(str, sender._track_id)  # type: ignore[attr-defined] # noqa: SLF001
 
 
 def get_stream_id(sender: RTCRtpSender) -> str:
     """Returns the stream id of the given RTCRtpSender."""
     return cast(str, sender._stream_id)  # type: ignore[attr-defined] # noqa: SLF001
-
-
-def get_sending_msid(sender: RTCRtpSender) -> str:
-    """Returns the msid associated with the sending side of the given RTCRtpSender."""
-    return get_stream_id(sender) + " " + get_track_id(sender.track)
 
 
 def split_msid(msid: str) -> tuple[str, str | None]:
@@ -65,18 +60,19 @@ def split_msid(msid: str) -> tuple[str, str | None]:
 def add_track_with_msid(pc: RTCPeerConnection, track: MediaStreamTrack, msid: str | None) -> MediaStreamTrack:
     """Add a new track to the given peer connection, overwriting its msid as specified.
 
-    If the given msid is None, generate a random new msid to assign to the track."""
-    if msid is None:
-        logging.info("Track without msid, generating a random msid.")
-        msid = random_msid()
-    msid_id, msid_appdata = split_msid(msid)
+    If the given msid is None, try keeping the current msid intact.."""
+    if msid is not None:
+        msid_id, msid_appdata = split_msid(msid)
+    else:
+        msid_id, msid_appdata = None, None
 
     if msid_appdata is not None:
         set_track_id(track, msid_appdata)
 
     logging.info('Adding new track (with modified msid): %s, "%s"', track, msid)
     sender = pc.addTrack(track)
-    set_stream_id(sender, msid_id)
+    if msid_id is not None:
+        set_stream_id(sender, msid_id)
 
     return track
 
@@ -90,7 +86,7 @@ def add_transciever_with_msid(
 ) -> RTCRtpTransceiver:
     """Add a new transciever to the given peer connection, overwriting its msid as specified.
 
-    In contrast to RTCPeerConnection.addTrack, this also adds a new transciever entry if there is a recvonly stream that could accomodate this media type. If the given msid is None, generate a random new msid to assign to the track."""
+    In contrast to RTCPeerConnection.addTrack, this also adds a new transciever entry if there is a recvonly stream that could accomodate this media type. If the given msid is None, try keeping the current msid intact."""
     if msid is None:
         logging.info("Track without msid, keeping msid.")
         msid_id, msid_appdata = None, None
@@ -137,16 +133,15 @@ def replace_track_with_msid(t: RTCRtpTransceiver, track: MediaStreamTrack | None
     """Replace the transciever's track, overwriting its msid as specified.
 
     If the given msid is None, keep the msid of the previous track."""
-    if msid is None:
-        if t.sender.track is not None:
-            msid = get_sending_msid(t.sender)
-        else:
-            logging.info("Track without msid, generating a random msid.")
-            msid = random_msid()
 
-    msid_id, msid_appdata = split_msid(msid)
+    if msid is not None:
+        msid_id, msid_appdata = split_msid(msid)
+    elif t.sender.track is not None:
+        msid_id, msid_appdata = get_stream_id(t.sender), get_track_id(t.sender)
+    else:
+        msid_id, msid_appdata = None, None
 
-    logging.info('Replacing transciever\'s sending track (with modified msid): %s, %s, "%s"', t, track, msid)
+    logging.info('Replacing transciever sending track (with modified msid): %s, %s, "%s"', t, track, msid)
     t.sender.replaceTrack(track)
 
     if track is None:
@@ -154,7 +149,8 @@ def replace_track_with_msid(t: RTCRtpTransceiver, track: MediaStreamTrack | None
         t.sender._track_id = msid_appdata  # type: ignore[attr-defined] # noqa: SLF001
     elif msid_appdata is not None:
         set_track_id(track, msid_appdata)
-    set_stream_id(t.sender, msid_id)
+    if msid_id is not None:
+        set_stream_id(t.sender, msid_id)
 
 
 def ensure_sctp_transport(pc: RTCPeerConnection) -> None:
