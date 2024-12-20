@@ -153,6 +153,13 @@ def replace_track_with_msid(t: RTCRtpTransceiver, track: MediaStreamTrack | None
         set_stream_id(t.sender, msid_id)
 
 
+def remove_sending_track(transceiver: RTCRtpTransceiver) -> None:
+    """Remove the given transciever's sending track, keeping the msid intact."""
+    track_id = transceiver.sender._track_id  # type: ignore[attr-defined] # noqa: SLF001
+    transceiver.sender.replaceTrack(None)
+    transceiver.sender._track_id = track_id  # type: ignore[attr-defined] # noqa: SLF001
+
+
 def ensure_sctp_transport(pc: RTCPeerConnection) -> None:
     """Ensure that the given peer connection has an SCTP transport and will offer to transfer application data."""
     if pc._RTCPeerConnection__sctp is None:  # type: ignore[attr-defined] # noqa: SLF001
@@ -206,19 +213,17 @@ def ensure_transceiver_match(transceiver: RTCRtpTransceiver, media: MediaDescrip
 
     transceiver._offerDirection = media.direction  # type: ignore[attr-defined] # noqa: SLF001
 
-    if direction_sending(media.direction or "sendrecv") and not transceiver.sender.track:
-        track = make_placeholder_loop(kind=media.kind)
-        if msid_appdata is not None:
-            set_track_id(track, msid_appdata)
-
+    should_send = direction_sending(media.direction or "sendrecv")
+    current_track = transceiver.sender.track is not None
+    if should_send and current_track:
+        # The answer option previously did not change the msid_id (stream id) component. After unification, it now does.
         logging.info('Replacing transciever sending track: %s, %s, "%s"', transceiver, track, media.msid)
-        transceiver.sender.replaceTrack(track)
 
-    if not direction_sending(media.direction or "sendrecv") and transceiver.sender.track:
-        # Remove the track, keeping the previous msid.
-        track_id = transceiver.sender._track_id  # type: ignore[attr-defined] # noqa: SLF001
-        transceiver.sender.replaceTrack(None)
-        transceiver.sender._track_id = track_id  # type: ignore[attr-defined] # noqa: SLF001
+        track = make_placeholder_loop(kind=media.kind)
+        replace_track_with_msid(transceiver, track, media.msid)
+    if not should_send and current_track:
+        remove_sending_track(transceiver)
+    transceiver.direction = media.direction or "sendrecv"
 
 
 async def ensure_tracks(target: RTCPeerConnection, sdp: SessionDescription) -> None:
@@ -260,94 +265,38 @@ async def ensure_tracks(target: RTCPeerConnection, sdp: SessionDescription) -> N
 
         if media.direction is None:
             media.direction = "sendrecv"
+        if media.direction == "inactive":
+            raise NotImplementedError
+        if media.direction not in ("sendonly", "sendrecv", "recvonly"):
+            raise ValueError
 
         if not media.msid:
             # Try extracting the msid from SSRC entries
             media.msid = extract_msid(media)
-
-        if local_media is not None:
-            # We already have a local media entry; update its transciever if necessary.
-
-            if local_media.kind != media.kind:
-                msg = "Got inconsistent media description"
-                raise ValueError(msg)
-
-            if local_media.direction == media.direction:
-                logging.info("Media entries look identical, continuing with next entry")
-                continue
-
-            t = find_transciever(target, i)
-            # This takes the payload type from the "remote" codec, making it consistent with the desired media.
-            t._codecs = find_common_codecs(CODECS[media.kind], media.rtp.codecs)  # type: ignore[attr-defined] # noqa: SLF001
-            t._pin_codecs = True  # type: ignore[attr-defined] # noqa: SLF001
-            t._pin_extensions = True  # type: ignore[attr-defined] # noqa: SLF001
-
-            copy_ssrc(t, media)
-
-            t._offerDirection = media.direction  # type: ignore[attr-defined] # noqa: SLF001
-
-            logging.info("Switching existing media direction (%s -> %s):", local_media.direction, media.direction)
-
-            local_sending = direction_sending(local_media.direction or "sendrecv")
-            remote_sending = direction_sending(media.direction)
-            if local_sending and not remote_sending:
-                track_id = t.sender._track_id  # type: ignore[attr-defined] # noqa: SLF001
-
-                t.sender.replaceTrack(None)
-                t.sender._track_id = track_id  # type: ignore[attr-defined] # noqa: SLF001
-            if not local_sending and remote_sending:
-                track = make_placeholder_loop(kind=media.kind)
-                replace_track_with_msid(t, track, msid=media.msid)
-
-            # Always update transciever direction
-            t.direction = media.direction
-
-        elif media.direction in ("sendonly", "sendrecv"):
-            # There is no local media entry; add a new track for it.
-            if sdp.type == "answer":
-                # The transciever already exists, we only need to adjust its parameters
-                t = find_transciever(target, i)
-                ensure_transceiver_match(t, media)
-                t._set_mid(media.rtp.muxId)  # type: ignore[attr-defined] # noqa: SLF001
-                t._set_mline_index(i)  # type: ignore[attr-defined] # noqa: SLF001
-                t._offerDirection = media.direction  # type: ignore[attr-defined] # noqa: SLF001
-                continue
-
-            track = make_placeholder_loop(kind=media.kind)
-            t = add_transciever_with_msid(target, media.direction, msid=media.msid, track=track)
-            t._codecs = find_common_codecs(CODECS[media.kind], media.rtp.codecs)  # type: ignore[attr-defined] # noqa: SLF001
-            t._pin_codecs = True  # type: ignore[attr-defined] # noqa: SLF001
-            t._pin_extensions = True  # type: ignore[attr-defined] # noqa: SLF001
-            copy_ssrc(t, media)
-
-            t._offerDirection = media.direction  # type: ignore[attr-defined] # noqa: SLF001
-
-        elif media.direction == "recvonly":
-            # No local media entry, add a recvonly stream.
-
-            if media.msid is not None:
-                raise NotImplementedError
-
-            if sdp.type == "answer":
-                # The transciever already exists, we only need to adjust its parameters
-                t = find_transciever(target, i)
-                ensure_transceiver_match(t, media)
-                t._set_mid(media.rtp.muxId)  # type: ignore[attr-defined] # noqa: SLF001
-                t._set_mline_index(i)  # type: ignore[attr-defined] # noqa: SLF001
-                t._offerDirection = media.direction  # type: ignore[attr-defined] # noqa: SLF001
-                t._set_mid(media.rtp.muxId)  # type: ignore[attr-defined] # noqa: SLF001
-                t._set_mline_index(i)  # type: ignore[attr-defined] # noqa: SLF001
-                continue
-
-            t = target.addTransceiver(trackOrKind=media.kind, direction=media.direction)
-            t._codecs = find_common_codecs(CODECS[media.kind], media.rtp.codecs)  # type: ignore[attr-defined] # noqa: SLF001
-            t._pin_codecs = True  # type: ignore[attr-defined] # noqa: SLF001
-            t._pin_extensions = True  # type: ignore[attr-defined] # noqa: SLF001
-            copy_ssrc(t, media)
-
-            t._offerDirection = media.direction  # type: ignore[attr-defined] # noqa: SLF001
-
-        elif media.direction == "inactive":
+        if media.direction == "recvonly" and media.msid is not None:
             raise NotImplementedError
+
+        if local_media is not None and local_media.kind != media.kind:
+            msg = "Got inconsistent media description"
+            raise ValueError(msg)
+
+        if local_media is not None and local_media.direction == media.direction:
+            logging.info("Media entries look identical, continuing with next entry")
+            continue
+
+        if local_media is not None or sdp.type == "answer":
+            t = find_transciever(target, i)
         else:
-            raise ValueError
+            # Creating an offer with new entries, need to add a new transciever
+            t = add_transciever_with_msid(
+                target,
+                media.direction,
+                msid=media.msid,
+                track=None if media.direction == "recvonly" else make_placeholder_loop(kind=media.kind),
+            )
+
+        ensure_transceiver_match(t, media)
+
+        if local_media is None and sdp.type == "answer":
+            t._set_mid(media.rtp.muxId)  # type: ignore[attr-defined] # noqa: SLF001
+            t._set_mline_index(i)  # type: ignore[attr-defined] # noqa: SLF001
