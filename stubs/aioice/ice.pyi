@@ -20,8 +20,8 @@ connection_id: Incomplete
 protocol_id: Incomplete
 
 class TransportPolicy(enum.Enum):
-    ALL: int
-    RELAY: int
+    ALL = 0
+    RELAY = 1
 
 async def get_or_create_mdns_protocol(subscriber: object) -> mdns.MDnsProtocol: ...
 async def unref_mdns_protocol(subscriber: object) -> None: ...
@@ -48,11 +48,11 @@ class CandidatePair:
     @property
     def remote_addr(self) -> tuple[str, int]: ...
     class State(enum.Enum):
-        FROZEN: int
-        WAITING: int
-        IN_PROGRESS: int
-        SUCCEEDED: int
-        FAILED: int
+        FROZEN = 0
+        WAITING = 1
+        IN_PROGRESS = 2
+        SUCCEEDED = 3
+        FAILED = 4
 
 class StunProtocol(asyncio.DatagramProtocol):
     id: Incomplete

@@ -48,20 +48,20 @@ ATTRIBUTES_BY_TYPE: dict[int, AttributeEntry]
 ATTRIBUTES_BY_NAME: dict[str, AttributeEntry]
 
 class Class(enum.IntEnum):
-    REQUEST: int
-    INDICATION: int
-    RESPONSE: int
-    ERROR: int
+    REQUEST = 0x000
+    INDICATION = 0x010
+    RESPONSE = 0x100
+    ERROR = 0x110
 
 class Method(enum.IntEnum):
-    BINDING: int
-    SHARED_SECRET: int
-    ALLOCATE: int
-    REFRESH: int
-    SEND: int
-    DATA: int
-    CREATE_PERMISSION: int
-    CHANNEL_BIND: int
+    BINDING = 0x1
+    SHARED_SECRET = 0x2
+    ALLOCATE = 0x3
+    REFRESH = 0x4
+    SEND = 0x6
+    DATA = 0x7
+    CREATE_PERMISSION = 0x8
+    CHANNEL_BIND = 0x9
 
 class Message:
     message_method: Incomplete
