@@ -227,6 +227,8 @@ class RTCInterceptor:
         answer = await self._server_connection.createAnswer()
         check_description_consistency(browser_answer, answer)
         await self._server_connection.setLocalDescription(answer)
+        check_description_consistency(answer, self._server_connection.localDescription)
+
         await self._browser_connection.set_client_local_description(self._server_connection.localDescription)
         return self._server_connection.localDescription
 
@@ -245,6 +247,8 @@ class RTCInterceptor:
 
         async def server_local_description() -> None:
             await self._server_connection.setLocalDescription(sdp)
+            check_description_consistency(sdp, self._server_connection.localDescription)
+
             await self._browser_connection.set_client_local_description(self._server_connection.localDescription)
 
         # Only apply the local description if it is an offer. When this is an answer, we already applied it locally in
@@ -277,6 +281,7 @@ class RTCInterceptor:
         check_description_consistency(server_sdp, client_sdp)
 
         await self._client_connection.setLocalDescription(client_sdp)
+        check_description_consistency(client_sdp, self._client_connection.localDescription)
 
         logger.debug("Setting remote description in browser: %s", self._client_connection.localDescription.sdp)
         await self._browser_connection.set_client_remote_description(server_sdp)
