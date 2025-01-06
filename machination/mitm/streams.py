@@ -57,26 +57,6 @@ def split_msid(msid: str) -> tuple[str, str | None]:
     return msid_id, msid_appdata
 
 
-def add_track_with_msid(pc: RTCPeerConnection, track: MediaStreamTrack, msid: str | None) -> MediaStreamTrack:
-    """Add a new track to the given peer connection, overwriting its msid as specified.
-
-    If the given msid is None, try keeping the current msid intact.."""
-    if msid is not None:
-        msid_id, msid_appdata = split_msid(msid)
-    else:
-        msid_id, msid_appdata = None, None
-
-    if msid_appdata is not None:
-        set_track_id(track, msid_appdata)
-
-    logging.info('Adding new track (with modified msid): %s, "%s"', track, msid)
-    sender = pc.addTrack(track)
-    if msid_id is not None:
-        set_stream_id(sender, msid_id)
-
-    return track
-
-
 def add_transciever_with_msid(
     pc: RTCPeerConnection,
     direction: str,
@@ -111,8 +91,6 @@ def add_transciever_with_msid(
     transceiver: RTCRtpTransceiver = pc._RTCPeerConnection__createTransceiver(  # type: ignore[attr-defined] # noqa: SLF001
         direction=direction, kind=kind, sender_track=track
     )
-    if transceiver.direction is None:
-        raise ValueError
 
     if track is not None and msid_id is not None:
         set_stream_id(transceiver.sender, msid_id)
