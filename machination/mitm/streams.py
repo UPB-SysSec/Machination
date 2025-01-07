@@ -126,7 +126,7 @@ def replace_track_with_msid(t: RTCRtpTransceiver, track: MediaStreamTrack | None
         # Keep aiortc from randomizing the sending msid, in case there are future replacements.
         t.sender._track_id = msid_appdata  # type: ignore[attr-defined] # noqa: SLF001
     elif msid_appdata is not None:
-        set_track_id(track, msid_appdata)
+        set_track_id(t.sender, msid_appdata)
     if msid_id is not None:
         set_stream_id(t.sender, msid_id)
 
@@ -177,8 +177,7 @@ def ensure_transceiver_match(transceiver: RTCRtpTransceiver, media: MediaDescrip
 
         track = transceiver.sender.track
         if track is not None and msid_appdata is not None:
-            set_track_id(track, msid_appdata)
-            transceiver.sender._track_id = msid_appdata  # type: ignore[attr-defined] # noqa: SLF001
+            set_track_id(transceiver.sender, msid_appdata)
     else:
         msid_id, msid_appdata = None, None
 
@@ -193,7 +192,7 @@ def ensure_transceiver_match(transceiver: RTCRtpTransceiver, media: MediaDescrip
 
     should_send = direction_sending(media.direction or "sendrecv")
     current_track = transceiver.sender.track is not None
-    if should_send and current_track:
+    if should_send and not current_track:
         # The answer option previously did not change the msid_id (stream id) component. After unification, it now does.
         logging.info('Replacing transciever sending track: %s, %s, "%s"', transceiver, track, media.msid)
 
@@ -269,6 +268,7 @@ async def ensure_tracks(target: RTCPeerConnection, sdp: SessionDescription) -> N
             t = add_transciever_with_msid(
                 target,
                 media.direction,
+                kind=media.kind,
                 msid=media.msid,
                 track=None if media.direction == "recvonly" else make_placeholder_loop(kind=media.kind),
             )
