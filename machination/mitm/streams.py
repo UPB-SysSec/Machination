@@ -251,7 +251,7 @@ async def ensure_tracks(target: RTCPeerConnection, sdp: SessionDescription) -> N
             # Try extracting the msid from SSRC entries
             media.msid = extract_msid(media)
         if media.direction == "recvonly" and media.msid is not None:
-            raise NotImplementedError
+            logging.warning("Ignoring msid for recvonly track.")
 
         if local_media is not None and local_media.kind != media.kind:
             msg = "Got inconsistent media description"

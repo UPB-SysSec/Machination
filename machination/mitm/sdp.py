@@ -132,7 +132,12 @@ def check_sdp_consistency(left: SessionDescription | str, right: SessionDescript
 
         fail_neq(f"Inconsistent media muxId at index {i}", m_l.rtp.muxId, m_r.rtp.muxId)
 
-        fail_neq("Inconsistent msid (lax)", m_l.msid or m_r.msid, m_r.msid or m_l.msid)
+        fail_neq(
+            "Inconsistent msid (lax)",
+            m_l.msid or m_r.msid,
+            m_r.msid or m_l.msid,
+            warn_only=not direction_sending(m_l.direction or "sendrecv"),
+        )
         fail_neq("Inconsistent msid (strict)", m_l.msid, m_r.msid, warn_only=True)
 
         codecs_l = {c.payloadType: c for c in m_l.rtp.codecs}
