@@ -128,7 +128,7 @@ def check_sdp_consistency(left: SessionDescription | str, right: SessionDescript
 
     for i, (m_l, m_r) in enumerate(zip(left.media, right.media)):
         fail_neq(f"Inconsistent media kinds at index {i}", m_l.kind, m_r.kind)
-        # fail_neq(f"Inconsistent media direction at index {i}", m_l.direction, m_r.direction)
+        fail_neq(f"Inconsistent media direction at index {i}", m_l.direction or "sendrecv", m_r.direction or "sendrecv")
 
         fail_neq(f"Inconsistent media muxId at index {i}", m_l.rtp.muxId, m_r.rtp.muxId)
 
