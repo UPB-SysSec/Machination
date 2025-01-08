@@ -16,16 +16,17 @@ if TYPE_CHECKING:
     from aiortc.sdp import MediaDescription, SessionDescription
 
 
-def set_track_id(track_or_sender: MediaStreamTrack | RTCRtpSender, track_id: str) -> MediaStreamTrack:
+def set_track_id(track_or_sender: MediaStreamTrack | RTCRtpSender, track_id: str) -> None:
     """Overwrite the track id of the given track or sender."""
     if isinstance(track_or_sender, MediaStreamTrack):
         track = track_or_sender
+        track._id = track_id  # type: ignore[attr-defined] # noqa: SLF001
     elif isinstance(track_or_sender, RTCRtpSender):
         track_or_sender._track_id = track_id  # type: ignore[attr-defined] # noqa: SLF001
-        track = track_or_sender.track
 
-    track._id = track_id  # type: ignore[attr-defined] # noqa: SLF001
-    return track
+        track = track_or_sender.track
+        if track is not None:
+            track._id = track_id  # type: ignore[attr-defined] # noqa: SLF001
 
 
 def set_stream_id(sender: RTCRtpSender, stream_id: str) -> RTCRtpSender:
@@ -122,10 +123,8 @@ def replace_track_with_msid(t: RTCRtpTransceiver, track: MediaStreamTrack | None
     logging.info('Replacing transciever sending track (with modified msid): %s, %s, "%s"', t, track, msid)
     t.sender.replaceTrack(track)
 
-    if track is None:
-        # Keep aiortc from randomizing the sending msid, in case there are future replacements.
-        t.sender._track_id = msid_appdata  # type: ignore[attr-defined] # noqa: SLF001
-    elif msid_appdata is not None:
+    if msid_appdata is not None:
+        # Also keeps aiortc from randomizing the sending msid when the track is removed.
         set_track_id(t.sender, msid_appdata)
     if msid_id is not None:
         set_stream_id(t.sender, msid_id)
@@ -146,9 +145,6 @@ def ensure_sctp_transport(pc: RTCPeerConnection) -> None:
 
 def copy_ssrc(target: RTCRtpTransceiver, ssrc_media: MediaDescription) -> None:
     """Copy the SSRC form the given media entry onto the target transciever."""
-    if not direction_sending(ssrc_media.direction or "sendrecv"):
-        logging.warning("Not copying SSRC for non-sending stream")
-        return
 
     if len(ssrc_media.ssrc) == 0:
         logging.warning(
@@ -174,9 +170,7 @@ def ensure_transceiver_match(transceiver: RTCRtpTransceiver, media: MediaDescrip
     if media.msid is not None:
         msid_id, msid_appdata = split_msid(media.msid)
         set_stream_id(transceiver.sender, msid_id)
-
-        track = transceiver.sender.track
-        if track is not None and msid_appdata is not None:
+        if msid_appdata is not None:
             set_track_id(transceiver.sender, msid_appdata)
     else:
         msid_id, msid_appdata = None, None
@@ -193,10 +187,10 @@ def ensure_transceiver_match(transceiver: RTCRtpTransceiver, media: MediaDescrip
     should_send = direction_sending(media.direction or "sendrecv")
     current_track = transceiver.sender.track is not None
     if should_send and not current_track:
+        track = make_placeholder_loop(kind=media.kind)
+
         # The answer option previously did not change the msid_id (stream id) component. After unification, it now does.
         logging.info('Replacing transciever sending track: %s, %s, "%s"', transceiver, track, media.msid)
-
-        track = make_placeholder_loop(kind=media.kind)
         replace_track_with_msid(transceiver, track, media.msid)
     if not should_send and current_track:
         remove_sending_track(transceiver)
