@@ -82,7 +82,7 @@ def add_transciever_with_msid(
     if track is not None:
         if track.kind != kind:
             raise ValueError
-        if direction not in ("sendrecv", "sendonly"):
+        if not direction_sending(direction):
             raise ValueError
 
         if msid_appdata is not None:
@@ -236,16 +236,14 @@ async def ensure_tracks(target: RTCPeerConnection, sdp: SessionDescription) -> N
 
         if media.direction is None:
             media.direction = "sendrecv"
-        if media.direction == "inactive":
-            raise NotImplementedError
-        if media.direction not in ("sendonly", "sendrecv", "recvonly"):
+        if media.direction not in ("sendonly", "sendrecv", "recvonly", "inactive"):
             raise ValueError
 
         if not media.msid:
             # Try extracting the msid from SSRC entries
             media.msid = extract_msid(media)
-        if media.direction == "recvonly" and media.msid is not None:
-            logging.warning("Ignoring msid for recvonly track.")
+        if not direction_sending(media.direction) and media.msid is not None:
+            logging.warning("Ignoring msid for non-sending track.")
 
         if local_media is not None and local_media.kind != media.kind:
             msg = "Got inconsistent media description"
@@ -264,7 +262,7 @@ async def ensure_tracks(target: RTCPeerConnection, sdp: SessionDescription) -> N
                 media.direction,
                 kind=media.kind,
                 msid=media.msid,
-                track=None if media.direction == "recvonly" else make_placeholder_loop(kind=media.kind),
+                track=make_placeholder_loop(kind=media.kind) if direction_sending(media.direction) else None,
             )
 
         ensure_transceiver_match(t, media)
