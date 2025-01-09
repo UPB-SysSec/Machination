@@ -108,8 +108,8 @@ class RTCOfferOptions:
 
     iceRestart: bool = False  # noqa: N815
 
-    offerToReceiveAudio: bool = False  # noqa: N815
-    offerToReceiveVideo: bool = False  # noqa: N815
+    offerToReceiveAudio: int = -1  # noqa: N815
+    offerToReceiveVideo: int = -1  # noqa: N815
 
     offerAudio: bool = False  # noqa: N815
     offerVideo: bool = False  # noqa: N815
@@ -154,7 +154,9 @@ class RTCPeerConnection:
 
         self.client_track_hook: Callable[[RTCBrowserTrack], None] | None = None
 
-        self.offer_hook: Callable[[RTCPeerConnection, RTCOfferOptions], Awaitable[RTCSessionDescription]] | None = None
+        self.offer_hook: (
+            Callable[[RTCPeerConnection, RTCOfferOptions | None], Awaitable[RTCSessionDescription]] | None
+        ) = None
         self.answer_hook: Callable[[RTCPeerConnection], Awaitable[RTCSessionDescription]] | None = None
 
         self.local_description_hook: (
@@ -181,7 +183,7 @@ class RTCPeerConnection:
         await self._populate_data()
         return self
 
-    async def on_create_offer(self, options: RTCOfferOptions) -> RTCSessionDescription:
+    async def on_create_offer(self, options: RTCOfferOptions | None) -> RTCSessionDescription:
         """Called when the client attempts to generate a WebRTC offer."""
         if self.offer_hook is not None:
             return await self.offer_hook(self, options)
@@ -392,7 +394,9 @@ class WebRTCContext(BindingProvider, AsyncIOEventEmitter):
         self, _ctx: BindingContext, pc_id: str, options_dict: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         """Called when the client attempts to generate an offer."""
-        options = RTCOfferOptions(**maybe_none(options_dict))
+        options = None
+        if options_dict is not None:
+            options = RTCOfferOptions(**maybe_none(options_dict))
 
         pc = await pc_registry.get(pc_id)
         return dataclasses.asdict(await pc.on_create_offer(options))

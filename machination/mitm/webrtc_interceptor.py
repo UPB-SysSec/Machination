@@ -189,7 +189,7 @@ class RTCInterceptor:
             self._client_connection.iceConnectionState,
         )
 
-    async def _offer_hook(self, _pc: RTCPeerConnection, options: RTCOfferOptions) -> RTCSessionDescription:
+    async def _offer_hook(self, _pc: RTCPeerConnection, options: RTCOfferOptions | None) -> RTCSessionDescription:
         """Called when the client attempts to create an offer via the browser API."""
         # Needs to return the offer of our "server connection".
         # Prerequesite: Offer of the browser connection, for the list of media tracks.
