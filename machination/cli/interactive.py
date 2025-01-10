@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from typing import Iterable
 
 import click
@@ -56,7 +57,15 @@ async def interactive(
         ignored_args.append("--mute-audio")
 
     async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=False, ignore_default_args=ignored_args)
+        args = []
+        env: dict[str, str | float | bool] = dict(os.environ)
+
+        if "CHROME_LOG_FILE" not in env:
+            # Log to the working directory instead of the data directory.
+            env["CHROME_LOG_FILE"] = "chrome_debug.log"
+        args += ["--enable-logging", "--vmodule=*/webrtc/*=2,*/libjingle/*=2,*=-2"]
+
+        browser = await p.chromium.launch(headless=False, ignore_default_args=ignored_args, args=args, env=env)
         ctx = await new_context(browser, name="interactive")
 
         if grant_permissions:
