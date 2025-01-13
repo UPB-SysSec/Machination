@@ -31,6 +31,7 @@ V = TypeVar("V")
 
 
 def maybe_none(val: dict[K, V] | None) -> dict[K, V]:
+    """Return the given dict or an empty dict if the given value is None."""
     if val is None:
         return {}
     return val
@@ -107,8 +108,11 @@ class RTCOfferOptions:
 
     iceRestart: bool = False  # noqa: N815
 
-    offerToReceiveAudio: bool = False  # noqa: N815
-    offerToReceiveVideo: bool = False  # noqa: N815
+    offerToReceiveAudio: int = -1  # noqa: N815
+    offerToReceiveVideo: int = -1  # noqa: N815
+
+    offerAudio: bool = False  # noqa: N815
+    offerVideo: bool = False  # noqa: N815
 
 
 @dataclass
@@ -150,7 +154,9 @@ class RTCPeerConnection:
 
         self.client_track_hook: Callable[[RTCBrowserTrack], None] | None = None
 
-        self.offer_hook: Callable[[RTCPeerConnection, RTCOfferOptions], Awaitable[RTCSessionDescription]] | None = None
+        self.offer_hook: (
+            Callable[[RTCPeerConnection, RTCOfferOptions | None], Awaitable[RTCSessionDescription]] | None
+        ) = None
         self.answer_hook: Callable[[RTCPeerConnection], Awaitable[RTCSessionDescription]] | None = None
 
         self.local_description_hook: (
@@ -177,7 +183,7 @@ class RTCPeerConnection:
         await self._populate_data()
         return self
 
-    async def on_create_offer(self, options: RTCOfferOptions) -> RTCSessionDescription:
+    async def on_create_offer(self, options: RTCOfferOptions | None) -> RTCSessionDescription:
         """Called when the client attempts to generate a WebRTC offer."""
         if self.offer_hook is not None:
             return await self.offer_hook(self, options)
@@ -212,7 +218,6 @@ class RTCPeerConnection:
         offer_json = await self._page.evaluate(
             "([pc, options]) => pc.__machination_create_browser_offer(options)", [self._pc_handle, options_dict]
         )
-        # logging.info(SessionDescription.parse(offer.sdp).media)
         return RTCSessionDescription(**offer_json)
 
     async def create_browser_answer(self) -> RTCSessionDescription:
@@ -252,9 +257,15 @@ class RTCPeerConnection:
 
     async def set_client_local_description(self, sdp: RTCSessionDescription) -> None:
         """Set the value of the localDescription field that is exposed to the client running in the browser."""
-        logger.info("set client local description")
         await self._page.evaluate(
             "([pc, data]) => pc.__machination_set_client_local_description(data)",
+            [self._pc_handle, dataclasses.asdict(sdp)],
+        )
+
+    async def set_client_remote_description(self, sdp: RTCSessionDescription) -> None:
+        """Set the value of the remoteDescription field that is exposed to the client running in the browser."""
+        await self._page.evaluate(
+            "([pc, data]) => pc.__machination_set_client_remote_description(data)",
             [self._pc_handle, dataclasses.asdict(sdp)],
         )
 
@@ -352,13 +363,14 @@ class WebRTCContext(BindingProvider, AsyncIOEventEmitter):
         pc_handle = await pc_args_handle.evaluate_handle("pc_args => pc_args.object")
         args = await pc_args_handle.evaluate("pc_args => pc_args.args")
 
+        if len(args) >= 3 or (len(args) >= 2 and args[1] is not None and list(args[1].keys()) != ["optional"]):  # noqa: PLR2004
+            msg = f"Unsupported options for RTCPeerConnection: {args[1:]}"
+            raise ValueError(msg)
+
         if len(args) == 0:
             configuration = None
-        elif len(args) == 1:
+        elif len(args) in (1, 2):
             configuration = RTCBrowserConfiguration.from_dict(args[0])
-        else:
-            raise ValueError
-
         pc = await RTCPeerConnection.new(ctx.page, pc_handle, configuration)
         self.emit("webrtcpeerconnection", pc)
 
@@ -382,7 +394,9 @@ class WebRTCContext(BindingProvider, AsyncIOEventEmitter):
         self, _ctx: BindingContext, pc_id: str, options_dict: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         """Called when the client attempts to generate an offer."""
-        options = RTCOfferOptions(**maybe_none(options_dict))
+        options = None
+        if options_dict is not None:
+            options = RTCOfferOptions(**maybe_none(options_dict))
 
         pc = await pc_registry.get(pc_id)
         return dataclasses.asdict(await pc.on_create_offer(options))
@@ -414,22 +428,29 @@ class WebRTCContext(BindingProvider, AsyncIOEventEmitter):
         return dataclasses.asdict(await pc.on_set_local_description(RTCSessionDescription(**sdp)))
 
     @Binding
-    async def _machination_webrtc_set_remote_description(self, _ctx: BindingContext, pc_id: str, sdp: Any) -> None:
+    async def _machination_webrtc_set_remote_description(
+        self, _ctx: BindingContext, pc_id: str, sdp: dict[str, Any]
+    ) -> None:
         """Called when the client stores the description it received from its peer."""
         pc = await pc_registry.get(pc_id)
         await pc.on_set_remote_description(RTCSessionDescription(**sdp))
 
     @Binding
-    async def _machination_webrtc_on_icecandidate(self, _ctx: BindingContext, pc_id: str, candidate_dict: Any) -> None:
+    async def _machination_webrtc_on_icecandidate(
+        self, _ctx: BindingContext, pc_id: str, candidate_dict: dict[str, Any]
+    ) -> None:
         """Called when the browser reports a new ICE candidate to the client's RTCPeerConnection."""
         pc = await pc_registry.get(pc_id)
         candidate = RTCBrowserIceCandidate(**candidate_dict).to_ice_candidate() if candidate_dict is not None else None
         await pc.on_ice_candidate_from_browser(candidate)
 
     @Binding
-    async def _machination_webrtc_add_ice_candidate(self, _ctx: BindingContext, pc_id: str, candidate: Any) -> None:
+    async def _machination_webrtc_add_ice_candidate(
+        self, _ctx: BindingContext, pc_id: str, candidate_dict: dict[str, Any]
+    ) -> None:
         """Called when the client reports a new ICE candidate to the browser via its RTCPeerConnection."""
         pc = await pc_registry.get(pc_id)
+        candidate = RTCBrowserIceCandidate(**candidate_dict).to_ice_candidate() if candidate_dict is not None else None
         await pc.on_ice_candidate_from_server(candidate)
 
     @Binding

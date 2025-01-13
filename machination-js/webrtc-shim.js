@@ -9,6 +9,7 @@ RTCPeerConnection = class RTCPeerConnection extends __RTCPeerConnection {
         // Machination state handling
         this.__machination_id = window.crypto.randomUUID();
         this.__machination_local_description = null;
+        this.__machination_remote_description = null;
 
         super.addEventListener("signalingstatechange", function (ev) {
             __machination_log("signalingstatechange " + this.signalingState);
@@ -19,6 +20,10 @@ RTCPeerConnection = class RTCPeerConnection extends __RTCPeerConnection {
     // Because localDescription is not async, the stored value needs to be continually updated when the relevant information changes.
     get localDescription() {
         return this.__machination_local_description;
+    }
+
+    get remoteDescription() {
+        return this.__machination_remote_description;
     }
 
     addTrack(track, ...args) {
@@ -94,6 +99,11 @@ RTCPeerConnection = class RTCPeerConnection extends __RTCPeerConnection {
     __machination_set_client_local_description(dsc) {
         // synchronous call
         this.__machination_local_description = new RTCSessionDescription(dsc);
+    }
+
+    __machination_set_client_remote_description(dsc) {
+        // synchronous call
+        this.__machination_remote_description = new RTCSessionDescription(dsc);
     }
 
     __machination_get_local_description() {

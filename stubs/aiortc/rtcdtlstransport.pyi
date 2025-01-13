@@ -47,11 +47,11 @@ def certificate_digest(x509: crypto.X509) -> str: ...
 def generate_certificate(key: ec.EllipticCurvePrivateKey) -> x509.Certificate: ...
 
 class State(enum.Enum):
-    NEW: int
-    CONNECTING: int
-    CONNECTED: int
-    CLOSED: int
-    FAILED: int
+    NEW = 0
+    CONNECTING = 1
+    CONNECTED = 2
+    CLOSED = 3
+    FAILED = 4
 
 @dataclass
 class RTCDtlsFingerprint:

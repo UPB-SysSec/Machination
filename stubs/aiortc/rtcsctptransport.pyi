@@ -229,11 +229,11 @@ class RTCSctpTransport(AsyncIOEventEmitter):
     async def start(self, remoteCaps: RTCSctpCapabilities, remotePort: int) -> None: ...
     async def stop(self) -> None: ...
     class State(enum.Enum):
-        CLOSED: int
-        COOKIE_WAIT: int
-        COOKIE_ECHOED: int
-        ESTABLISHED: int
-        SHUTDOWN_PENDING: int
-        SHUTDOWN_SENT: int
-        SHUTDOWN_RECEIVED: int
-        SHUTDOWN_ACK_SENT: int
+        CLOSED = 1
+        COOKIE_WAIT = 2
+        COOKIE_ECHOED = 3
+        ESTABLISHED = 4
+        SHUTDOWN_PENDING = 5
+        SHUTDOWN_SENT = 6
+        SHUTDOWN_RECEIVED = 7
+        SHUTDOWN_ACK_SENT = 8

@@ -2,21 +2,21 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, Any
 
 import aiortc
 from aiortc import RTCSessionDescription
 from aiortc.rtcconfiguration import RTCConfiguration, RTCIceServer
-from aiortc.sdp import SessionDescription
 
-from machination.client.binding import log_errors
 from machination.media.debug import MediaBlackhole
-from machination.media.placeholder import make_placeholder_loop
+from machination.mitm.sdp import check_description_consistency, sdp_parse
+from machination.mitm.streams import ensure_tracks
 
 if TYPE_CHECKING:
     from aiortc.mediastreams import MediaStreamTrack
     from aiortc.rtcdatachannel import RTCDataChannel
     from aiortc.rtcicetransport import RTCIceCandidate
+    from aiortc.sdp import SessionDescription
 
     from machination.client.webrtc import RTCDataChannelOptions, RTCOfferOptions, RTCPeerConnection
 
@@ -33,6 +33,7 @@ def _connection_kwargs(servers: list[RTCIceServer]) -> dict[str, Any]:
 
 aiortc.rtcicetransport.connection_kwargs = _connection_kwargs
 
+logger = logging.getLogger(__name__)
 
 # Silence ICE status messages at the INFO level
 logging.getLogger("aioice.ice").setLevel(logging.WARNING)
@@ -50,8 +51,6 @@ class RTCInterceptor:
 
     def __init__(self, pc: RTCPeerConnection) -> None:
         self._browser_connection = pc
-        self._client_msid_map: dict[str, MediaStreamTrack] = {}
-        self._server_msid_map: dict[str, MediaStreamTrack] = {}
 
         self._datachannel_map: dict[RTCDataChannel, RTCDataChannel] = {}
 
@@ -67,81 +66,24 @@ class RTCInterceptor:
 
     @staticmethod
     async def intercept(pc: RTCPeerConnection) -> None:
+        """Start intercepting the given RTCPeerConnection."""
         self = await RTCInterceptor.new(pc)
         await self.start_connection()
 
     async def _start(self) -> None:
         """Start transferring media between the coupled endpoints."""
 
-    async def log_task(self) -> NoReturn:
-        """Background task for logging information about this object."""
-        while True:
-            await self.log_stats()
-            await asyncio.sleep(10)
-
-    @log_errors
-    async def log_stats(self) -> None:
-        """Log current stats of this RTCInterceptor and its connections."""
-        logging.info("RTCInterceptor(...)")
-        logging.info(
-            "- server connection: %s %s %s",
-            self._server_connection.connectionState,
-            self._server_connection.iceConnectionState,
-            self._server_connection.iceGatheringState,
-        )
-        for t in self._server_connection.getTransceivers():
-            dtls_transport = t._transport  # type: ignore[attr-defined]  # noqa: SLF001
-            ice_transport = dtls_transport.transport
-            logging.info("  - %s %s", dtls_transport.state, t.currentDirection)
-
-            logging.info(
-                "    %s %s",
-                ice_transport.iceGatherer.getLocalCandidates(),
-                t in self._client_connection._RTCPeerConnection__remoteIce,  # type: ignore[attr-defined]  # noqa: SLF001
-            )
-            logging.info("    %s", t._offerDirection)  # type: ignore[attr-defined]  # noqa: SLF001
-            logging.info("    %s", t.direction)
-            logging.info("    %s", t.mid)
-            for codec in t._codecs:  # type: ignore[attr-defined]  # noqa: SLF001
-                logging.info("    %r", codec)
-        logging.info("DTLS transports:")
-        for dtls_transport in self._server_connection._RTCPeerConnection__dtlsTransports:  # type: ignore[attr-defined]  # noqa: SLF001
-            logging.info("- %s %s", dtls_transport, dtls_transport.state)
-        logging.info(
-            "- client connection: %s %s %s",
-            self._client_connection.connectionState,
-            self._client_connection.iceConnectionState,
-            self._client_connection.iceGatheringState,
-        )
-        for t in self._client_connection.getTransceivers():
-            dtls_transport = t._transport  # type: ignore[attr-defined]  # noqa: SLF001
-            ice_transport = dtls_transport.transport
-            logging.info("  - %s %s", dtls_transport.state, t.currentDirection)
-
-            logging.info(
-                "    %s %s",
-                ice_transport.iceGatherer.getLocalCandidates(),
-                t in self._client_connection._RTCPeerConnection__remoteIce,  # type: ignore[attr-defined]  # noqa: SLF001
-            )
-            logging.info("    %s", t._offerDirection)  # type: ignore[attr-defined]  # noqa: SLF001
-            logging.info("    %s", t.direction)
-            logging.info("    %s", t.mid)
-            for codec in t._codecs:  # type: ignore[attr-defined]  # noqa: SLF001
-                logging.info("    %r", codec)
-
     async def start_connection(self) -> None:
         """Prepare the connections to the browser and the server."""
 
-        logging.info("Browser configuration:")
-        logging.info(self._browser_connection.configuration)
+        logger.info("Browser configuration:")
+        logger.info(self._browser_connection.configuration)
 
         configuration = self._browser_connection.configuration.to_aiortc_configuration()
         configuration = RTCConfiguration([])  # Omit ICE servers to force direct server connection.
 
         self._server_connection = aiortc.RTCPeerConnection(configuration)
         self._client_connection = aiortc.RTCPeerConnection()
-
-        self._log_task = asyncio.create_task(self.log_task())
 
         if not self._hooks_installed:
             raise ValueError
@@ -213,66 +155,65 @@ class RTCInterceptor:
 
     async def _on_server_ice_gathering(self) -> None:
         """Called when aiortc changes the ICE gathering state for the server connection."""
-        logging.info(
+        logger.info(
             "server: icegatheringstatechange: %s",
             self._server_connection.iceGatheringState,
         )
 
     async def _on_client_ice_gathering(self) -> None:
         """Called when aiortc changes the ICE gathering state for the client connection."""
-        logging.info(
+        logger.info(
             "client: icegatheringstatechange: %s",
             self._client_connection.iceGatheringState,
         )
 
     async def _on_server_connection_state(self) -> None:
         """Called when aiortc changes the connection state for the server connection."""
-        logging.info("server: connectionstatechange: %s", self._server_connection.connectionState)
-        await self.log_stats()
+        logger.info("server: connectionstatechange: %s", self._server_connection.connectionState)
 
     async def _on_client_connection_state(self) -> None:
         """Called when aiortc changes the connection state for the client connection."""
-        logging.info("client: connectionstatechange: %s", self._client_connection.connectionState)
-        await self.log_stats()
+        logger.info("client: connectionstatechange: %s", self._client_connection.connectionState)
 
     async def _on_server_ice_connection_state(self) -> None:
         """Called when aiortc changes the ICE connection state for the server connection."""
-        logging.info(
+        logger.info(
             "server: iceconnectionstatechange: %s",
             self._server_connection.iceConnectionState,
         )
 
     async def _on_client_ice_connection_state(self) -> None:
         """Called when aiortc changes the ICE connection state for the client connection."""
-        logging.info(
+        logger.info(
             "client: iceconnectionstatechange: %s",
             self._client_connection.iceConnectionState,
         )
 
-    async def _offer_hook(self, _pc: RTCPeerConnection, options: RTCOfferOptions) -> RTCSessionDescription:
+    async def _offer_hook(self, _pc: RTCPeerConnection, options: RTCOfferOptions | None) -> RTCSessionDescription:
         """Called when the client attempts to create an offer via the browser API."""
         # Needs to return the offer of our "server connection".
         # Prerequesite: Offer of the browser connection, for the list of media tracks.
-        logging.info("client called createOffer(%s)", options)
+        logger.info("client called createOffer(%s)", options)
+
+        # We do not handle options.offerToReceive{audio,video} here. The browser handles them, and we add the tracks from its offer via ensure_tracks.
         browser_offer = await self._browser_connection.create_browser_offer(options)
         self._browser_local_description = browser_offer
 
         # Place the browser offer into the client connection.
         # The client connection answer will be provided to the browser connection in set_remote_description.
-        logging.info("browser offer:")
-        logging.info("%s", browser_offer.sdp)
+        logger.debug("browser offer: %s", browser_offer.sdp)
         await self._client_connection.setRemoteDescription(browser_offer)
-        logging.info("%s", self._client_connection.getTransceivers()[0]._offerDirection)  # type: ignore[attr-defined]  # noqa: SLF001
 
         # Prepare the state of _server_connection to create the offer.
-        await self.ensure_tracks(self._server_connection, SessionDescription.parse(browser_offer.sdp), source="browser")
+        await self.ensure_tracks(self._server_connection, sdp_parse(browser_offer))
         to_server_offer = await self._server_connection.createOffer()
-        logging.info("To server offer: %s", to_server_offer.sdp)
+        check_description_consistency(browser_offer, to_server_offer)
+        logger.debug("Generated to server offer: %s", to_server_offer.sdp)
         return to_server_offer
 
     async def _answer_hook(self, _pc: RTCPeerConnection) -> RTCSessionDescription:
         """Called when the client attempts to create an answer via the browser API."""
-        logging.info("client called createAnswer(...)")
+        logger.info("client called createAnswer(...)")
         # Needs to return the answer of our "server connection"
         # Prerequisite: Media server offer saved in the server connection.
         #               (done in _remote_description_hook)
@@ -282,12 +223,12 @@ class RTCInterceptor:
         # Place the browser answer into the client connection. All ready for browser <=> client.
         await self._client_connection.setRemoteDescription(browser_answer)
 
-        await self.ensure_tracks(
-            self._server_connection, SessionDescription.parse(browser_answer.sdp), source="browser"
-        )
-
+        await self.ensure_tracks(self._server_connection, sdp_parse(browser_answer))
         answer = await self._server_connection.createAnswer()
+        check_description_consistency(browser_answer, answer)
         await self._server_connection.setLocalDescription(answer)
+        check_description_consistency(answer, self._server_connection.localDescription)
+
         await self._browser_connection.set_client_local_description(self._server_connection.localDescription)
         return self._server_connection.localDescription
 
@@ -295,7 +236,7 @@ class RTCInterceptor:
         self, _pc: RTCPeerConnection, sdp: RTCSessionDescription
     ) -> RTCSessionDescription:
         """Called when the client attempts to save its local description via the browser API."""
-        logging.info("client called setLocalDescription(...): %s", _pc.mach_id)
+        logger.info("client called setLocalDescription(<%s>): %s", sdp.type, _pc.mach_id)
 
         # In the browser, createOffer/createAnswer returned our modified SDP offer/answer from the server connection.
         # Therefore, whatever the client did to it, it should remain compatible with our server connection.
@@ -306,6 +247,8 @@ class RTCInterceptor:
 
         async def server_local_description() -> None:
             await self._server_connection.setLocalDescription(sdp)
+            check_description_consistency(sdp, self._server_connection.localDescription)
+
             await self._browser_connection.set_client_local_description(self._server_connection.localDescription)
 
         # Only apply the local description if it is an offer. When this is an answer, we already applied it locally in
@@ -317,76 +260,54 @@ class RTCInterceptor:
 
         return sdp  # self._server_connection.localDescription
 
-    async def _remote_description_hook(self, _pc: RTCPeerConnection, sdp: RTCSessionDescription) -> None:
+    async def _remote_description_hook(self, _pc: RTCPeerConnection, server_sdp: RTCSessionDescription) -> None:
         """Called when the client attempts to save its remote description via the browser API."""
-        logging.info("client called setRemoteDescription(...): %s", _pc.mach_id)
+        logger.info("client called setRemoteDescription(<%s>): %s", server_sdp.type, _pc.mach_id)
 
         # SDP received from the media server, destined for our server connection.
-        logging.warning(self._server_connection.localDescription)
-        logging.warning(sdp.type)
-        logging.warning(sdp.sdp)
+        logger.debug("Current local description of our server connection: %s", self._server_connection.localDescription)
+        logger.debug("Should be updated to match the following %s: %s", server_sdp.type, server_sdp.sdp)
 
-        _server_remote_description_task = asyncio.create_task(self._server_connection.setRemoteDescription(sdp))  # noqa: RUF006
+        await self._server_connection.setRemoteDescription(server_sdp)
 
-        if sdp.type == "offer":
-            await self.ensure_tracks(self._client_connection, SessionDescription.parse(sdp.sdp), source="server")
+        if server_sdp.type == "offer":
+            await self.ensure_tracks(self._client_connection, sdp_parse(server_sdp))
             client_sdp = await self._client_connection.createOffer()
-        elif sdp.type == "answer":
-            await self.ensure_tracks(self._client_connection, SessionDescription.parse(sdp.sdp), source="server")
+        elif server_sdp.type == "answer":
+            await self.ensure_tracks(self._client_connection, sdp_parse(server_sdp))
             client_sdp = await self._client_connection.createAnswer()
         else:
             raise ValueError
+        check_description_consistency(server_sdp, client_sdp)
 
         await self._client_connection.setLocalDescription(client_sdp)
-        logging.info("Setting remote description in browser: %s", self._client_connection.localDescription.sdp)
+        check_description_consistency(client_sdp, self._client_connection.localDescription)
+
+        logger.debug("Setting remote description in browser: %s", self._client_connection.localDescription.sdp)
+        await self._browser_connection.set_client_remote_description(server_sdp)
         await self._browser_connection.set_remote_description(self._client_connection.localDescription)
 
-    async def ensure_tracks(self, target: aiortc.RTCPeerConnection, sdp: SessionDescription, source: str) -> None:
-        """Ensure that all tracks from the given offer are present in the target peer connection.
+    async def ensure_tracks(self, target: aiortc.RTCPeerConnection, sdp: SessionDescription) -> None:
+        """Ensure that all tracks from the given offer or answer are present in the target peer connection.
 
         This adds placeholder tracks (may be replaced by relay tracks) to the target for all media entries that are
         missing in the target peer connection."""
 
-        msid_map = self._client_msid_map if source == "browser" else self._server_msid_map
-
-        logging.info("ensure_tracks")
-        logging.info("client_msid_map: %s", self._client_msid_map)
-        logging.info("server_msid_map: %s", self._server_msid_map)
-        logging.info("msid_map: %s", msid_map)
-
-        for media in sdp.media:
-            direction = media.direction or "sendrecv"
-
-            # We use msid for deduplication and it may be mandated by WebRTC. Therefore, we require it to be present.
-            if media.msid is None:
-                logging.warning(media)
-                logging.warning(sdp)
-                continue
-
-            # Also populate if there is no track
-            if msid_map.get(media.msid, None) is None:
-                # Create a placeholder track to add to the connection.
-                track = make_placeholder_loop(kind=media.kind)
-                direction = "sendrecv"
-                logging.info("Adding new track: %s %s", track, direction)
-                target.addTrack(track)
-
-                # Store track for future deduplication
-                msid_map[media.msid] = track
+        return await ensure_tracks(target, sdp)
 
     async def _on_server_track(self, track: MediaStreamTrack) -> None:
         """Called aiortc receives a new track on the server connection."""
         recorder = MediaBlackhole(name="from_server")
         recorder.addTrack(track)
         await recorder.start()
-        logging.info("Got server track: %s", track)
+        logger.info("Got server track: %s", track)
 
     async def _on_client_track(self, track: MediaStreamTrack) -> None:
         """Called aiortc receives a new track on the client connection."""
         recorder = MediaBlackhole(name="from_client")
         recorder.addTrack(track)
         await recorder.start()
-        logging.info("Got client track: %s", track)
+        logger.info("Got client track: %s", track)
 
     @staticmethod
     def copy_channel_onto(pc: aiortc.RTCPeerConnection, channel: RTCDataChannel) -> RTCDataChannel:
@@ -419,7 +340,7 @@ class RTCInterceptor:
 
             @from_channel.listens_to("message")
             def on_message(msg: bytes | str) -> None:
-                logging.info("%s > %s", from_channel, msg)
+                logger.info("%s > %s", from_channel, msg)
 
                 if to_channel.readyState == "open":
                     to_channel.send(msg)
@@ -437,14 +358,14 @@ class RTCInterceptor:
 
     async def _on_server_datachannel(self, server_channel: RTCDataChannel) -> None:
         """Called when the server opens a new data channel."""
-        logging.info("Received new data channel from server: %s", server_channel)
+        logger.info("Received new data channel from server: %s", server_channel)
         client_channel = self.copy_channel_onto(self._client_connection, server_channel)
 
         self._add_datachannel_pair(client_channel, server_channel)
 
     async def _on_client_datachannel(self, client_channel: RTCDataChannel) -> None:
         """Called when the client opens a new data channel."""
-        logging.info("Received new data channel from client: %s", client_channel)
+        logger.info("Received new data channel from client: %s", client_channel)
         server_channel = self.copy_channel_onto(self._server_connection, client_channel)
 
         self._add_datachannel_pair(client_channel, server_channel)
@@ -456,5 +377,5 @@ class RTCInterceptor:
             return
 
         # TODO: handle pre-negotiated data channels
-        logging.info('Client added new out-of-band negotiated data channel "%s"', label)
+        logger.info('Client added new out-of-band negotiated data channel "%s"', label)
         raise NotImplementedError

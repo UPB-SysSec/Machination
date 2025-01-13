@@ -25,31 +25,31 @@ class BitPattern:
     def matches(self, v: int) -> bool: ...
 
 class H264Profile(enum.Enum):
-    PROFILE_CONSTRAINED_BASELINE: int
-    PROFILE_BASELINE: int
-    PROFILE_MAIN: int
-    PROFILE_CONSTRAINED_HIGH: int
-    PROFILE_HIGH: int
-    PROFILE_PREDICTIVE_HIGH_444: int
+    PROFILE_CONSTRAINED_BASELINE = 0
+    PROFILE_BASELINE = 1
+    PROFILE_MAIN = 2
+    PROFILE_CONSTRAINED_HIGH = 3
+    PROFILE_HIGH = 4
+    PROFILE_PREDICTIVE_HIGH_444 = 5
 
 class H264Level(enum.IntEnum):
-    LEVEL1_B: int
-    LEVEL1: int
-    LEVEL1_1: int
-    LEVEL1_2: int
-    LEVEL1_3: int
-    LEVEL2: int
-    LEVEL2_1: int
-    LEVEL2_2: int
-    LEVEL3: int
-    LEVEL3_1: int
-    LEVEL3_2: int
-    LEVEL4: int
-    LEVEL4_1: int
-    LEVEL4_2: int
-    LEVEL5: int
-    LEVEL5_1: int
-    LEVEL5_2: int
+    LEVEL1_B = -1
+    LEVEL1 = 10
+    LEVEL1_1 = 11
+    LEVEL1_2 = 12
+    LEVEL1_3 = 13
+    LEVEL2 = 20
+    LEVEL2_1 = 21
+    LEVEL2_2 = 22
+    LEVEL3 = 30
+    LEVEL3_1 = 31
+    LEVEL3_2 = 32
+    LEVEL4 = 40
+    LEVEL4_1 = 41
+    LEVEL4_2 = 42
+    LEVEL5 = 50
+    LEVEL5_1 = 51
+    LEVEL5_2 = 52
 
 H264_PROFILE_PATTERNS: list[Incomplete]
 

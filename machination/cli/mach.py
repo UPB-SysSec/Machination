@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 @click.version_option(version=__version__, prog_name="machination")
 def main() -> None:
     """Web API mocking for security testing."""
+    logging.getLogger().setLevel(logging.INFO)
 
     ensure_tmpdirs()
 

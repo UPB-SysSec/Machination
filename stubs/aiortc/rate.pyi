@@ -14,14 +14,14 @@ TIMESTAMP_GROUP_LENGTH_MS: int
 TIMESTAMP_TO_MS: Incomplete
 
 class BandwidthUsage(Enum):
-    NORMAL: int
-    UNDERUSING: int
-    OVERUSING: int
+    NORMAL = 0
+    UNDERUSING = 1
+    OVERUSING = 2
 
 class RateControlState(Enum):
-    HOLD: int
-    INCREASE: int
-    DECREASE: int
+    HOLD = 0
+    INCREASE = 1
+    DECREASE = 2
 
 class AimdRateControl:
     avg_max_bitrate_kbps: Incomplete
