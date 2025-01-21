@@ -12,12 +12,18 @@ from machination.misc.async_tools import run_async
 from machination.mitm.webrtc_interceptor import RTCInterceptor
 
 
-# TODO: this is inefficient polling
 async def wait_for_close(ctx: BrowserContext) -> None:
-    while True:
-        if not ctx.pages:
-            return
-        await asyncio.sleep(3)
+    """Wait for the given browser context to be closed."""
+    ev = asyncio.Event()
+
+    async def set_event(_: Page) -> None:
+        ev.set()
+
+    while ctx.pages:
+        page = ctx.pages[0]
+        page.once("close", set_event)
+        await ev.wait()
+        ev.clear()
 
 
 class ShortcutsLevel:
