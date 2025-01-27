@@ -77,7 +77,7 @@ dependencies = [
 [tool.hatch.envs.types.env-vars]
 MYPYPATH="{args:stubs}"
 [tool.hatch.envs.types.scripts]
-check = "mypy {args:machination tests} --strict --install-types"
+check = "mypy {args:machination tests stubs} --strict --install-types"
 
 [tool.coverage.run]
 source_pkgs = ["machination", "tests"]
