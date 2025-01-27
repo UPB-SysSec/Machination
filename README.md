@@ -46,3 +46,8 @@ hatch run types:check
 # Run unit tests
 hatch test
 ```
+
+Test with coverage and view the coverage report:
+```bash
+hatch test --cover && hatch run coverage html && xdg-open htmlcov/index.html 
+```
