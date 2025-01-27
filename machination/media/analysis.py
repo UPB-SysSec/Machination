@@ -1,20 +1,26 @@
 from __future__ import annotations
 
 from math import isclose, sqrt
-from typing import TYPE_CHECKING, Sequence, cast
+from typing import Sequence, cast
 
 import numpy as np
 from av.audio.frame import AudioFrame
+from av.video.frame import VideoFrame
+from PIL.Image import Image
 
 from machination.types import Color
 
-if TYPE_CHECKING:
-    from av.video.frame import VideoFrame
 
-
-def average_color(frame: VideoFrame) -> Color:
-    """Calculate the average color of the given video frame."""
-    arr = frame.to_ndarray()
+def average_color(frame: VideoFrame | Image) -> Color:
+    """Calculate the average color of the given video frame or image."""
+    if isinstance(frame, Image):
+        if frame.mode != "RGB":
+            frame = frame.convert(mode="RGB")
+        arr = np.array(frame)
+    elif isinstance(frame, VideoFrame):
+        arr = frame.to_ndarray()
+    else:
+        raise TypeError
     return cast(Color, np.average(arr, axis=(0, 1)))
 
 
@@ -24,7 +30,8 @@ def color_distance(color1: Color, color2: Color) -> float:
     return sqrt(np.dot(diff, diff))
 
 
-def has_color(frame: VideoFrame, detect_color: Color, base_color: Color) -> bool | None:
+def has_color(frame: VideoFrame | Image, detect_color: Color, base_color: Color) -> bool | None:
+    """Return whether the given video frame or image has the given average color."""
     distance_ref = color_distance(base_color, detect_color)
 
     avg_color = average_color(frame)
@@ -67,6 +74,7 @@ TONE_DETECTION_DIFFERENCE = 0.5
 
 
 def has_tone(frame: AudioFrame | Sequence[AudioFrame], detect_freq: float, base_freq: float) -> bool | None:
+    """Return whether the given frequency is more prominent than the base frequency."""
     amp_detect, amp_base = extract_tones(frame, [detect_freq, base_freq])
 
     if isclose(amp_detect + amp_base, 0):

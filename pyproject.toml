@@ -30,6 +30,7 @@ dependencies = [
   "playwright ~= 1.46.0",
   "numpy ~= 2.0.1",
   "click ~= 8.1.7",
+  "Pillow ~=11.1.0",
 ]
 
 [project.urls]
