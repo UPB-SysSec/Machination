@@ -8,7 +8,7 @@ import aiortc
 from aiortc import RTCSessionDescription
 from aiortc.rtcconfiguration import RTCConfiguration, RTCIceServer
 
-from machination.media.debug import MediaBlackhole
+from machination.media.receiver import BufferedMediaBlackhole, TrackRegistry
 from machination.mitm.sdp import check_description_consistency, sdp_parse
 from machination.mitm.streams import ensure_tracks
 
@@ -49,25 +49,26 @@ class RTCInterceptor:
     should be tested for stranger negotiation edge cases.
     """
 
-    def __init__(self, pc: RTCPeerConnection) -> None:
+    def __init__(self, pc: RTCPeerConnection, track_registry: TrackRegistry) -> None:
         self._browser_connection = pc
+        self._track_registry = track_registry
 
         self._datachannel_map: dict[RTCDataChannel, RTCDataChannel] = {}
 
         self._browser_local_description: RTCSessionDescription | None = None
 
     @staticmethod
-    async def new(pc: RTCPeerConnection) -> RTCInterceptor:
+    async def new(pc: RTCPeerConnection, track_registry: TrackRegistry) -> RTCInterceptor:
         """Create a new RTCInterceptor for the given peer connection and register it."""
-        self = RTCInterceptor(pc)
+        self = RTCInterceptor(pc, track_registry)
         await self._register_hooks(pc)
 
         return self
 
     @staticmethod
-    async def intercept(pc: RTCPeerConnection) -> None:
+    async def intercept(pc: RTCPeerConnection, track_registry: TrackRegistry) -> None:
         """Start intercepting the given RTCPeerConnection."""
-        self = await RTCInterceptor.new(pc)
+        self = await RTCInterceptor.new(pc, track_registry)
         await self.start_connection()
 
     async def _start(self) -> None:
@@ -296,18 +297,20 @@ class RTCInterceptor:
         return await ensure_tracks(target, sdp)
 
     async def _on_server_track(self, track: MediaStreamTrack) -> None:
-        """Called aiortc receives a new track on the server connection."""
-        recorder = MediaBlackhole(name="from_server")
-        recorder.addTrack(track)
-        await recorder.start()
+        """Called when aiortc receives a new track on the server connection."""
+        receiver = BufferedMediaBlackhole(track, name="from_server")
+        await receiver.start()
         logger.info("Got server track: %s", track)
 
+        self._track_registry.add_track(receiver, side="server")
+
     async def _on_client_track(self, track: MediaStreamTrack) -> None:
-        """Called aiortc receives a new track on the client connection."""
-        recorder = MediaBlackhole(name="from_client")
-        recorder.addTrack(track)
-        await recorder.start()
+        """Called when aiortc receives a new track on the client connection."""
+        receiver = BufferedMediaBlackhole(track, name="from_client")
+        await receiver.start()
         logger.info("Got client track: %s", track)
+
+        self._track_registry.add_track(receiver, side="browser")
 
     @staticmethod
     def copy_channel_onto(pc: aiortc.RTCPeerConnection, channel: RTCDataChannel) -> RTCDataChannel:

@@ -1,5 +1,11 @@
+import asyncio
+
+import pytest
+from aiortc.mediastreams import MediaStreamTrack
+
 from machination.async_tests import run_async
 from machination.media.analysis import has_color, has_tone
+from machination.media.receiver import BufferedMediaBlackhole, TrackRegistry
 from machination.media.tracks import (
     ColorVideoStreamTrack,
     MarkableAudioStreamTrack,
@@ -109,3 +115,61 @@ async def test_markable_video_track() -> None:
     assert track.is_marked(await track.recv()) is True
     track.unmark()
     assert track.is_marked(await track.recv()) is False
+
+
+@run_async
+async def test_ringbuffer() -> None:
+    """Test functionality of BufferedVideoBlackhole."""
+
+    track = MarkableVideoStreamTrack()
+    receiver = BufferedMediaBlackhole(track, name="test_track")
+
+    assert len(receiver.buffer) == 0
+    assert receiver.track is track
+
+    await receiver.start()
+    await asyncio.sleep(0.5)  # 15 frames
+    assert len(receiver.buffer) == 10
+    assert not track.is_marked(receiver.last_video_frame)
+
+    track.mark()
+    await asyncio.sleep(0.1)  # 3 frames
+    assert len(receiver.buffer) == 10
+    assert track.is_marked(receiver.last_video_frame)
+
+    with pytest.raises(TypeError):
+        _ = receiver.last_audio_frame
+
+    await receiver.stop()
+
+
+@run_async
+async def test_track_registry() -> None:
+    """Test functionality of BufferedVideoBlackhole."""
+
+    track = MarkableVideoStreamTrack()
+    registry = TrackRegistry("test_registry")
+
+    on_track_fired = False
+
+    @registry.listens_to("track")
+    def on_track(new_track: MediaStreamTrack) -> None:
+        assert new_track is track
+
+        nonlocal on_track_fired
+        on_track_fired = True
+
+    registry.add_track(track, "server")
+    assert on_track_fired
+
+    track.mark()
+    track_entries = registry.get_entries_by_track_id(track.id)
+    assert len(track_entries) == 1
+    assert track_entries[0].track is track
+
+    assert registry.get_sending_track("server", track_id=track.id) is track
+
+    with pytest.raises(ValueError):  # noqa: PT011
+        registry.get_sending_track(side="browser", track_id=track.id)
+    with pytest.raises(ValueError):  # noqa: PT011
+        registry.get_recorder(side=None, track_id=track.id)
