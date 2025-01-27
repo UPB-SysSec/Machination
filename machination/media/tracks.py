@@ -29,10 +29,10 @@ class AnimatedColorVideoStreamTrack(VideoStreamTrack):
 
         self.frames = []
         for k in range(self.num_frames):
-            data_bgr = np.zeros((height, width, 3), np.uint8)
-            data_bgr[:, :] = (255 * k // (self.num_frames - 1), 0, 255)
+            data_rgb = np.zeros((height, width, 3), np.uint8)
+            data_rgb[:, :] = (255, 0, 255 * k // (self.num_frames - 1))
 
-            self.frames.append(VideoFrame.from_ndarray(data_bgr, format="bgr24"))
+            self.frames.append(VideoFrame.from_ndarray(data_rgb, format="rgb24"))
 
     async def recv(self) -> VideoFrame:
         pts, time_base = await self.next_timestamp()
@@ -71,9 +71,9 @@ class ColorVideoStreamTrack(VideoStreamTrack):
     def color(self, color: Color) -> None:
         self._color = color
 
-        data_bgr = np.zeros((self.height, self.width, 3), np.uint8)
-        data_bgr[:, :] = color
-        self.frame = VideoFrame.from_ndarray(data_bgr, format="bgr24")
+        data_rgb = np.zeros((self.height, self.width, 3), np.uint8)
+        data_rgb[:, :] = color
+        self.frame = VideoFrame.from_ndarray(data_rgb, format="rgb24")
 
     async def recv(self) -> VideoFrame:
         pts, time_base = await self.next_timestamp()

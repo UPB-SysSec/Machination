@@ -18,7 +18,7 @@ def average_color(frame: VideoFrame | Image) -> Color:
             frame = frame.convert(mode="RGB")
         arr = np.array(frame)
     elif isinstance(frame, VideoFrame):
-        arr = frame.to_ndarray()
+        arr = frame.to_ndarray(format="rgb24")
     else:
         raise TypeError
     return cast(Color, np.average(arr, axis=(0, 1)))
