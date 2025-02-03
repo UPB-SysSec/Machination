@@ -14,6 +14,12 @@ from machination.misc.data import zip_right
 from machination.mitm.sdp import direction_sending, extract_msid, sdp_parse
 
 SdpModification = Callable[[SessionDescription], SessionDescription]
+TrackProvider = Callable[[MediaDescription], MediaStreamTrack]
+
+
+def placeholder_track_provider(media: MediaDescription) -> MediaStreamTrack:
+    """Create a placeholder media stream of the appropriate kind."""
+    return make_placeholder_loop(media.kind)
 
 
 def set_track_id(track_or_sender: MediaStreamTrack | RTCRtpSender, track_id: str) -> None:
@@ -162,7 +168,9 @@ def copy_ssrc(target: RTCRtpTransceiver, ssrc_media: MediaDescription) -> None:
         target.sender._rtx_ssrc = ssrc_media.ssrc[1].ssrc  # type: ignore[attr-defined] # noqa: SLF001
 
 
-def ensure_transceiver_match(transceiver: RTCRtpTransceiver, media: MediaDescription) -> None:
+def ensure_transceiver_match(
+    transceiver: RTCRtpTransceiver, media: MediaDescription, track_provider: TrackProvider
+) -> None:
     """Ensure that the given transceiver matches the given media description.
 
     This adjusts the transceiver's msid, codecs, and direction as needed and may add sending tracks to it."""
@@ -187,7 +195,7 @@ def ensure_transceiver_match(transceiver: RTCRtpTransceiver, media: MediaDescrip
     should_send = direction_sending(media.direction or "sendrecv")
     current_track = transceiver.sender.track is not None
     if should_send and not current_track:
-        track = make_placeholder_loop(kind=media.kind)
+        track = track_provider(media)
 
         # The answer option previously did not change the msid_id (stream id) component. After unification, it now does.
         logging.info('Replacing transciever sending track: %s, %s, "%s"', transceiver, track, media.msid)
@@ -197,7 +205,9 @@ def ensure_transceiver_match(transceiver: RTCRtpTransceiver, media: MediaDescrip
     transceiver.direction = media.direction or "sendrecv"
 
 
-async def ensure_tracks(target: RTCPeerConnection, sdp: SessionDescription) -> None:
+async def ensure_tracks(
+    target: RTCPeerConnection, sdp: SessionDescription, track_provider: TrackProvider | None = None
+) -> None:
     """Ensure that all tracks from the given offer or answer are present in the target peer connection.
 
     This adds placeholder tracks (may be replaced by relay tracks) to the target for all media entries that are
@@ -213,6 +223,9 @@ async def ensure_tracks(target: RTCPeerConnection, sdp: SessionDescription) -> N
         local_media_list = local_sdp.media
     else:
         local_media_list = []
+
+    if track_provider is None:
+        track_provider = placeholder_track_provider
 
     logging.info("Harmonizing target with SDP: %s media entries", len(sdp.media))
     logging.debug(
@@ -262,10 +275,10 @@ async def ensure_tracks(target: RTCPeerConnection, sdp: SessionDescription) -> N
                 media.direction,
                 kind=media.kind,
                 msid=media.msid,
-                track=make_placeholder_loop(kind=media.kind) if direction_sending(media.direction) else None,
+                track=track_provider(media) if direction_sending(media.direction) else None,
             )
 
-        ensure_transceiver_match(t, media)
+        ensure_transceiver_match(t, media, track_provider)
 
         if local_media is None and sdp.type == "answer":
             t._set_mid(media.rtp.muxId)  # type: ignore[attr-defined] # noqa: SLF001
