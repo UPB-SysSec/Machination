@@ -1,19 +1,19 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, cast
+from typing import Callable, cast
 
 from aiortc import RTCPeerConnection, RTCRtpSender, RTCRtpTransceiver
 from aiortc.codecs import is_rtx
 from aiortc.mediastreams import MediaStreamTrack
 from aiortc.rtcpeerconnection import CODECS, find_common_codecs
+from aiortc.sdp import MediaDescription, SessionDescription
 
 from machination.media.tracks import make_placeholder_loop
 from machination.misc.data import zip_right
 from machination.mitm.sdp import direction_sending, extract_msid, sdp_parse
 
-if TYPE_CHECKING:
-    from aiortc.sdp import MediaDescription, SessionDescription
+SdpModification = Callable[[SessionDescription], SessionDescription]
 
 
 def set_track_id(track_or_sender: MediaStreamTrack | RTCRtpSender, track_id: str) -> None:

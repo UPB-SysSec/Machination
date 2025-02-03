@@ -10,7 +10,7 @@ from aiortc.rtcconfiguration import RTCConfiguration, RTCIceServer
 
 from machination.media.receiver import BufferedMediaBlackhole, TrackRegistry
 from machination.mitm.sdp import check_description_consistency, sdp_parse
-from machination.mitm.streams import ensure_tracks
+from machination.mitm.streams import SdpModification, ensure_tracks
 
 if TYPE_CHECKING:
     from aiortc.mediastreams import MediaStreamTrack
@@ -56,6 +56,9 @@ class RTCInterceptor:
         self._datachannel_map: dict[RTCDataChannel, RTCDataChannel] = {}
 
         self._browser_local_description: RTCSessionDescription | None = None
+
+        self._sdp_modification_client_to_server: SdpModification | None = None
+        self._sdp_modification_server_to_client: SdpModification | None = None
 
     @staticmethod
     async def new(pc: RTCPeerConnection, track_registry: TrackRegistry) -> RTCInterceptor:
@@ -293,6 +296,11 @@ class RTCInterceptor:
 
         This adds placeholder tracks (may be replaced by relay tracks) to the target for all media entries that are
         missing in the target peer connection."""
+
+        if target is self._client_connection and self._sdp_modification_server_to_client is not None:
+            sdp = self._sdp_modification_server_to_client(sdp)
+        if target is self._server_connection and self._sdp_modification_client_to_server is not None:
+            sdp = self._sdp_modification_client_to_server(sdp)
 
         return await ensure_tracks(target, sdp)
 
