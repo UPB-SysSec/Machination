@@ -13,6 +13,12 @@ pip3 install hatch
 hatch run playwright install
 ```
 
+You may also need to install dev packages for `libopus` and `libvpx`:
+```
+# Debian
+apt install libopus-dev libvpx-dev
+```
+
 ## Usage
 
 Try running `mach` to get an overview of the available commands and options:
