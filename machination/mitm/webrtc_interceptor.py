@@ -63,6 +63,8 @@ class RTCInterceptor:
         self._track_provider_to_server: TrackProvider | None = None
         self._track_provider_to_client: TrackProvider | None = None
 
+        self.honor_close = True
+
     @staticmethod
     async def new(pc: RTCPeerConnection, track_registry: TrackRegistry) -> RTCInterceptor:
         """Create a new RTCInterceptor for the given peer connection and register it."""
@@ -176,11 +178,19 @@ class RTCInterceptor:
 
     async def _on_server_connection_state(self) -> None:
         """Called when aiortc changes the connection state for the server connection."""
-        logger.info("server: connectionstatechange: %s", self._server_connection.connectionState)
+        connection_state = self._server_connection.connectionState
+        logger.info("server: connectionstatechange: %s", connection_state)
+
+        if connection_state == "closed" and self.honor_close:
+            await self._client_connection.close()
 
     async def _on_client_connection_state(self) -> None:
         """Called when aiortc changes the connection state for the client connection."""
-        logger.info("client: connectionstatechange: %s", self._client_connection.connectionState)
+        connection_state = self._client_connection.connectionState
+        logger.info("client: connectionstatechange: %s", connection_state)
+
+        if connection_state == "closed" and self.honor_close:
+            await self._server_connection.close()
 
     async def _on_server_ice_connection_state(self) -> None:
         """Called when aiortc changes the ICE connection state for the server connection."""
