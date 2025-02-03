@@ -2,22 +2,32 @@ from __future__ import annotations
 
 import asyncio
 import os
-from typing import Iterable
+from typing import TYPE_CHECKING, Iterable
 
 import click
 from playwright.async_api import BrowserContext, Page, async_playwright
 
 from machination.client.context import new_context
+from machination.media.receiver import TrackRegistry
 from machination.misc.async_tools import run_async
 from machination.mitm.webrtc_interceptor import RTCInterceptor
 
+if TYPE_CHECKING:
+    from machination.client.webrtc import RTCPeerConnection
 
-# TODO: this is inefficient polling
+
 async def wait_for_close(ctx: BrowserContext) -> None:
-    while True:
-        if not ctx.pages:
-            return
-        await asyncio.sleep(3)
+    """Wait for the given browser context to be closed."""
+    ev = asyncio.Event()
+
+    async def set_event(_: Page) -> None:
+        ev.set()
+
+    while ctx.pages:
+        page = ctx.pages[0]
+        page.once("close", set_event)
+        await ev.wait()
+        ev.clear()
 
 
 class ShortcutsLevel:
@@ -71,8 +81,12 @@ async def interactive(
         if grant_permissions:
             await ctx.context.grant_permissions(["microphone", "camera"])
 
+        track_registry = TrackRegistry(name="interactive")
         if intercept_webrtc:
-            ctx.on("webrtcpeerconnection", RTCInterceptor.intercept)
+
+            @ctx.listens_to("webrtcpeerconnection")
+            async def _intercept_webrtc(pc: RTCPeerConnection) -> None:
+                await RTCInterceptor.intercept(pc, track_registry)
 
         if not urls:
             urls = ["chrome:newtab"]

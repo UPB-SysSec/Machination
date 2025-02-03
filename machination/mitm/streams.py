@@ -8,7 +8,7 @@ from aiortc.codecs import is_rtx
 from aiortc.mediastreams import MediaStreamTrack
 from aiortc.rtcpeerconnection import CODECS, find_common_codecs
 
-from machination.media.placeholder import make_placeholder_loop
+from machination.media.tracks import make_placeholder_loop
 from machination.misc.data import zip_right
 from machination.mitm.sdp import direction_sending, extract_msid, sdp_parse
 
@@ -206,7 +206,7 @@ async def ensure_tracks(target: RTCPeerConnection, sdp: SessionDescription) -> N
     if sdp.type is None:
         raise ValueError
     if sdp.type not in ("offer", "answer"):
-        raise NotImplementedError
+        raise ValueError
 
     if target.localDescription is not None:
         local_sdp = sdp_parse(target.localDescription)

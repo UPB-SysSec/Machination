@@ -1,0 +1,174 @@
+from __future__ import annotations
+
+import asyncio
+import time
+from collections import deque
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal, Sequence, TypeVar
+
+from aiortc.mediastreams import MediaStreamError, MediaStreamTrack
+from av.audio.frame import AudioFrame
+from av.video.frame import VideoFrame
+from pyee.asyncio import AsyncIOEventEmitter
+
+if TYPE_CHECKING:
+    from av.frame import Frame
+    from av.packet import Packet
+
+
+@dataclass
+class BufferItem:
+    timestamp: float
+    frame: Frame | Packet
+
+
+class BufferedMediaBlackhole:
+    """Variant of MediaBlackhole that keeps a ringbuffer of recent frames available."""
+
+    def __init__(self, track: MediaStreamTrack, name: str, buffer_length: int = 10) -> None:
+        """Create a new buffered consumer for the given track."""
+        self._name = name
+
+        self._track = track
+        self._buffer: deque[BufferItem] = deque(maxlen=buffer_length)
+        self._task: asyncio.Future[None] | None = None
+
+    async def _consume(self) -> None:
+        while True:
+            try:
+                now = time.time()
+                frame = await self._track.recv()
+                self._buffer.append(BufferItem(now, frame))
+            except MediaStreamError:
+                return
+
+    @property
+    def track(self) -> MediaStreamTrack:
+        """Return the track that this receiver is consuming."""
+        return self._track
+
+    @property
+    def buffer(self) -> Sequence[Frame | Packet]:
+        """The buffer of frames stored in this consumer."""
+        return [i.frame for i in self._buffer]
+
+    @property
+    def last_frame(self) -> Frame | Packet:
+        """The most recent frame received by this consumer."""
+        return self._buffer[-1].frame
+
+    @property
+    def last_audio_frame(self) -> AudioFrame:
+        """The most recent frame, if it is an audio frame.
+
+        Raises TypeError if the frame does not contain audio data."""
+        frame = self.last_frame
+        if isinstance(frame, AudioFrame):
+            return frame
+        raise TypeError
+
+    @property
+    def last_video_frame(self) -> VideoFrame:
+        """The most recent frame, if it is a video frame.
+
+        Raises TypeError if the frame does not contain video data."""
+        frame = self.last_frame
+        if isinstance(frame, VideoFrame):
+            return frame
+        raise TypeError
+
+    async def start(self) -> None:
+        """Start consuming frames."""
+        self._task = asyncio.ensure_future(self._consume())
+
+    async def stop(self) -> None:
+        """Stop consuming frames."""
+        if self._task is not None:
+            self._task.cancel()
+
+
+T = TypeVar("T")
+
+
+@dataclass
+class RegistryEntry:
+    track: MediaStreamTrack
+    recorder: BufferedMediaBlackhole | None
+
+    side: Literal["server", "browser"]
+
+
+class TrackRegistry(AsyncIOEventEmitter):
+    """Collection of media stream tracks in a specific context."""
+
+    def __init__(self, name: str):
+        """Create a new, empty, track registry."""
+        super().__init__()
+        self._name = name
+
+        self._entries: list[RegistryEntry] = []
+
+    def add_track(
+        self, track_or_receiver: MediaStreamTrack | BufferedMediaBlackhole, side: Literal["server", "browser"]
+    ) -> None:
+        """Add a track to the registry.
+
+        When adding an outgoing track, pass the track object; for incoming tracks, add the receiver instance."""
+
+        receiver: BufferedMediaBlackhole | None = None
+        if isinstance(track_or_receiver, BufferedMediaBlackhole):
+            receiver = track_or_receiver
+            track = receiver.track
+        elif isinstance(track_or_receiver, MediaStreamTrack):
+            track = track_or_receiver
+
+        if track.readyState != "live":
+            msg = "Cannot add non-live track to track registry."
+            raise ValueError(msg)
+
+        self._entries.append(RegistryEntry(track, receiver, side))
+
+        @track.once("ended")
+        def track_ended() -> None:
+            self.emit("ended", track)
+
+        self.emit("track", track)
+
+    @property
+    def tracks(self) -> Sequence[MediaStreamTrack]:
+        return [i.track for i in self._entries]
+
+    @property
+    def running_tracks(self) -> Sequence[MediaStreamTrack]:
+        """Return a list of all currently running tracks."""
+        return [t for t in self.tracks if t.readyState == "live"]
+
+    def get_tracks_by_kind(self, kind: str) -> Sequence[MediaStreamTrack]:
+        """Return a list of all (running?) tracks of the given kind."""
+        return [t for t in self.tracks if t.kind == kind]
+
+    def get_entries_by_track_id(
+        self, track_id: str, side: Literal["server", "browser"] | None = None
+    ) -> list[RegistryEntry]:
+        """Return the track associated to the given track id."""
+        return [i for i in self._entries if i.track.id == track_id and (side is None or i.side == side)]
+
+    def get_sending_track(self, side: Literal["server", "browser"] | None, *, track_id: str) -> MediaStreamTrack:
+        """Get a sending track from this registry.
+
+        Raises ValueError if there is no recorder or if there are multiple candidates."""
+        candidates = self.get_entries_by_track_id(track_id, side)
+        candidates = [i for i in candidates if i.recorder is None]
+        if len(candidates) != 1:
+            raise ValueError
+        return candidates[0].track
+
+    def get_recorder(self, side: Literal["server", "browser"] | None, *, track_id: str) -> BufferedMediaBlackhole:
+        """Get a recorder from this registry.
+
+        Raises ValueError if there is no recorder or if there are multiple candidates."""
+        candidates = self.get_entries_by_track_id(track_id, side)
+        recorders = [i.recorder for i in candidates if i.recorder is not None]
+        if len(recorders) != 1:
+            raise ValueError
+        return recorders[0]

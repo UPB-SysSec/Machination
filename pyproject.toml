@@ -30,6 +30,7 @@ dependencies = [
   "playwright ~= 1.46.0",
   "numpy ~= 2.0.1",
   "click ~= 8.1.7",
+  "Pillow ~=11.1.0",
 ]
 
 [project.urls]
@@ -71,11 +72,15 @@ python = ["3.8", "3.9", "3.10", "3.11", "3.12"]
 dependencies = [
   "mypy>=1.0.0",
   "types-Pillow",
+  "types-Pygments",
+  "types-colorama",
+  "types-setuptools",
+  "pytest",
 ]
 [tool.hatch.envs.types.env-vars]
 MYPYPATH="{args:stubs}"
 [tool.hatch.envs.types.scripts]
-check = "mypy {args:machination tests} --strict --install-types"
+check = "mypy {args:machination tests stubs} --strict --install-types"
 
 [tool.coverage.run]
 source_pkgs = ["machination", "tests"]
