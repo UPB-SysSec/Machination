@@ -421,8 +421,7 @@ class WebRTCContext(BindingProvider, AsyncIOEventEmitter):
         # TODO: Missing support for implicit description
         # https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/setLocalDescription#implicit_description
         if sdp is None:
-            msg = "Implicit local description is not yet supported"
-            raise ValueError(msg)
+            raise NotImplementedError
 
         pc = await pc_registry.get(pc_id)
         return dataclasses.asdict(await pc.on_set_local_description(RTCSessionDescription(**sdp)))
