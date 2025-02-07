@@ -91,6 +91,10 @@ class MarkableTrack(MediaStreamTrack, Generic[T]):
     @abstractmethod
     async def recv(self) -> T: ...
 
+    @abstractmethod
+    def mark(self) -> None:
+        """Mark this stream."""
+
     @staticmethod
     @abstractmethod
     def is_marked(frame: T) -> bool | None:
