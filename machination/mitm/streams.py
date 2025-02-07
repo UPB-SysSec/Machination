@@ -9,11 +9,21 @@ from aiortc.mediastreams import MediaStreamTrack
 from aiortc.rtcpeerconnection import CODECS, find_common_codecs
 from aiortc.sdp import MediaDescription, SessionDescription
 
+from machination.media.tracks import MarkableAudioStreamTrack, MarkableVideoStreamTrack
 from machination.misc.data import zip_right
 from machination.mitm.sdp import direction_sending, extract_msid, sdp_parse
 
 SdpModification = Callable[[SessionDescription], SessionDescription]
 TrackProvider = Callable[[MediaDescription], MediaStreamTrack]
+
+
+def markable_track_provider(media: MediaDescription) -> MediaStreamTrack:
+    """Create a markable media stream of the appropriate kind."""
+    if media.kind == "audio":
+        return MarkableAudioStreamTrack()
+    if media.kind == "video":
+        return MarkableVideoStreamTrack()
+    raise ValueError
 
 
 def set_track_id(track_or_sender: MediaStreamTrack | RTCRtpSender, track_id: str) -> None:
