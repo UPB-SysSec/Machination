@@ -74,6 +74,8 @@ dependencies = [
   "types-Pillow",
   "types-Pygments",
   "types-colorama",
+  "types-greenlet",
+  "types-pexpect",
   "types-setuptools",
   "pytest",
 ]
