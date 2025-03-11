@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from math import isclose, sqrt
-from typing import Sequence, cast
+from typing import Any, Sequence, cast
 
 import numpy as np
 from av.audio.frame import AudioFrame
@@ -47,8 +47,32 @@ def has_color(frame: VideoFrame | Image, detect_color: Color, base_color: Color)
     return None
 
 
+def prepare_tone_frame(
+    frequency: float,
+    sample_rate: int,
+    samples: int,
+    volume: float = 1,
+    sample_offset: int = 0,
+) -> np.ndarray[Any, Any]:
+    """Prepare a sine with the given parameters."""
+    sample_ctr = np.arange(sample_offset, sample_offset + samples).reshape((1, samples))
+    return cast(np.ndarray[Any, Any], np.sin(sample_ctr * 2 * np.pi * frequency / sample_rate) * volume)
+
+
+def extract_channels(frame: AudioFrame) -> np.ndarray[Any, Any]:
+    """Extract all audio channels from the given frame in planar format."""
+    if frame.format.is_planar:
+        planes = frame.to_ndarray()
+    else:
+        # In packed format, the channels are interleaved.
+        ch = len(frame.layout.channels)
+        plane_data = frame.to_ndarray()[0]
+        planes = np.asarray([plane_data[i::ch] for i in range(ch)])
+    return planes
+
+
 def extract_tones(frame: AudioFrame | Sequence[AudioFrame], frequencies: list[float]) -> list[float]:
-    """Return the amplitude of the given frequeny in the given audio frame or frames."""
+    """Return the amplitude of the given frequency in the given audio frame or frames."""
 
     if isinstance(frame, AudioFrame):
         frames: Sequence[AudioFrame] = [frame]
@@ -59,7 +83,7 @@ def extract_tones(frame: AudioFrame | Sequence[AudioFrame], frequencies: list[fl
     if any(f.sample_rate != sample_rate for f in frames):
         raise ValueError
 
-    arr = np.concatenate([frame.to_ndarray() for frame in frames], axis=1)
+    arr = np.concatenate([extract_channels(frame)[0] for frame in frames])
     samples = arr.shape[-1]
     fft = np.fft.fft(arr)
 
