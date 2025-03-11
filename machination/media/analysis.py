@@ -87,11 +87,18 @@ def extract_tones(frame: AudioFrame | Sequence[AudioFrame], frequencies: list[fl
     samples = arr.shape[-1]
     fft = np.fft.fft(arr)
 
+    cmp_ffts = [
+        np.fft.fft(
+            prepare_tone_frame(frequency=f, sample_rate=sample_rate, samples=samples, volume=32767).astype("int16")[0]
+        )
+        for f in frequencies
+    ]
+
     ks = [(freq / sample_rate) * samples for freq in frequencies]
     if any(k >= arr.shape[-1] / 2 for k in ks):
         raise ValueError
 
-    return [abs(complex(fft[0][round(k)])) for k in ks]
+    return [abs(complex(fft[round(k)])) / abs(complex(cmp_fft[round(k)])) for k, cmp_fft in zip(ks, cmp_ffts)]
 
 
 TONE_DETECTION_DIFFERENCE = 0.5

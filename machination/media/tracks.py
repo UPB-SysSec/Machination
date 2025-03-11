@@ -13,7 +13,7 @@ from av.frame import Frame
 from av.packet import Packet
 from av.video.frame import VideoFrame
 
-from machination.media.analysis import has_color, has_tone
+from machination.media.analysis import has_color, has_tone, prepare_tone_frame
 from machination.media.markers import color_default, color_marker, tone_default, tone_marker
 
 
@@ -144,8 +144,6 @@ class ToneAudioStreamTrack(AudioStreamTrack):
         if self.readyState != "live":
             raise MediaStreamError
 
-        volume = self.volume * 32767
-
         sample_rate = 8000
         samples = int(AUDIO_PTIME * sample_rate)
 
@@ -157,9 +155,14 @@ class ToneAudioStreamTrack(AudioStreamTrack):
             wait = self._start + (self._timestamp / sample_rate) - time.time()
             await asyncio.sleep(wait)
 
-        sample_ctr = np.arange(self._timestamp, self._timestamp + samples).reshape((1, samples))
         frame = AudioFrame.from_ndarray(
-            (np.sin(sample_ctr * 2 * np.pi * self.frequency / sample_rate) * volume).astype("int16"),
+            prepare_tone_frame(
+                frequency=self.frequency,
+                sample_rate=sample_rate,
+                samples=samples,
+                volume=self.volume * 32767,
+                sample_offset=self._timestamp,
+            ).astype("int16"),
             format="s16",
             layout="mono",
         )
