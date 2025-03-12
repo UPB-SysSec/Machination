@@ -192,6 +192,15 @@ class MarkableAudioStreamTrack(ToneAudioStreamTrack, MarkableTrack[AudioFrame]):
         return has_tone(frame, tone_marker, tone_default)
 
 
+def is_marked(frame: Frame | Packet) -> bool | None:
+    """Return whether the given frame is marked."""
+    if isinstance(frame, AudioFrame):
+        return MarkableAudioStreamTrack.is_marked(frame)
+    if isinstance(frame, VideoFrame):
+        return MarkableVideoStreamTrack.is_marked(frame)
+    raise TypeError
+
+
 class EmptyTrack(MediaStreamTrack):
     """Simple Track implementation that does not yield any frames."""
 
