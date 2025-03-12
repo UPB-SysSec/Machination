@@ -170,6 +170,11 @@ class TrackRegistry(AsyncIOEventEmitter):
         """Return the track associated to the given track id."""
         return [i for i in self._entries if i.track.id == track_id and (side is None or i.side == side)]
 
+    def get_all_sending_tracks(self, side: Literal["server", "browser"] | None) -> list[MediaStreamTrack]:
+        """Get all sending tracks from this registry."""
+        candidates = [i for i in self._entries if i.side == side]
+        return [i.track for i in candidates if i.recorder is None]
+
     def get_sending_track(self, side: Literal["server", "browser"] | None, *, track_id: str) -> MediaStreamTrack:
         """Get a sending track from this registry.
 
@@ -179,6 +184,11 @@ class TrackRegistry(AsyncIOEventEmitter):
         if len(candidates) != 1:
             raise ValueError
         return candidates[0].track
+
+    def get_all_recorders(self, side: Literal["server", "browser"] | None) -> list[BufferedMediaBlackhole]:
+        """Get all recorders from this registry."""
+        candidates = [i for i in self._entries if i.side == side]
+        return [i.recorder for i in candidates if i.recorder is not None]
 
     def get_recorder(self, side: Literal["server", "browser"] | None, *, track_id: str) -> BufferedMediaBlackhole:
         """Get a recorder from this registry.
