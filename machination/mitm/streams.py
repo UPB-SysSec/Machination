@@ -9,17 +9,11 @@ from aiortc.mediastreams import MediaStreamTrack
 from aiortc.rtcpeerconnection import CODECS, find_common_codecs
 from aiortc.sdp import MediaDescription, SessionDescription
 
-from machination.media.tracks import make_placeholder_loop
 from machination.misc.data import zip_right
 from machination.mitm.sdp import direction_sending, extract_msid, sdp_parse
 
 SdpModification = Callable[[SessionDescription], SessionDescription]
 TrackProvider = Callable[[MediaDescription], MediaStreamTrack]
-
-
-def placeholder_track_provider(media: MediaDescription) -> MediaStreamTrack:
-    """Create a placeholder media stream of the appropriate kind."""
-    return make_placeholder_loop(media.kind)
 
 
 def set_track_id(track_or_sender: MediaStreamTrack | RTCRtpSender, track_id: str) -> None:
@@ -205,9 +199,7 @@ def ensure_transceiver_match(
     transceiver.direction = media.direction or "sendrecv"
 
 
-async def ensure_tracks(
-    target: RTCPeerConnection, sdp: SessionDescription, track_provider: TrackProvider | None = None
-) -> None:
+async def ensure_tracks(target: RTCPeerConnection, sdp: SessionDescription, track_provider: TrackProvider) -> None:
     """Ensure that all tracks from the given offer or answer are present in the target peer connection.
 
     This adds placeholder tracks (may be replaced by relay tracks) to the target for all media entries that are
@@ -223,9 +215,6 @@ async def ensure_tracks(
         local_media_list = local_sdp.media
     else:
         local_media_list = []
-
-    if track_provider is None:
-        track_provider = placeholder_track_provider
 
     logging.info("Harmonizing target with SDP: %s media entries", len(sdp.media))
     logging.debug(
