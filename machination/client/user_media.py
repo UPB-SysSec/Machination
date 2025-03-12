@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
+from urllib.parse import urlparse
 
 from pyee.asyncio import AsyncIOEventEmitter
 
@@ -10,6 +11,18 @@ from machination.client.binding import Binding, BindingContext, BindingProvider
 
 if TYPE_CHECKING:
     from playwright.async_api import BrowserContext
+
+
+def to_origin(url: str) -> str:
+    """Return the origin of the given url."""
+    parsed = urlparse(url)
+    if parsed.hostname is None:
+        raise ValueError
+
+    origin = parsed.scheme + "://" + parsed.hostname
+    if parsed.port is not None:
+        origin += ":" + str(parsed.port)
+    return origin
 
 
 @dataclass
@@ -39,19 +52,29 @@ class MediaDevices:
 
 
 class MediaContext(BindingProvider, AsyncIOEventEmitter):
+    """Machination context for mocking media devices."""
+
     def __init__(self, ctx: BrowserContext) -> None:
         super().__init__(ctx=ctx)
 
-        self._devices = MediaDevices()
+        self._media_devices: dict[str, MediaDevices] = {}
 
     async def register(self) -> None:
         await super().register()
         await self._ctx.add_init_script(path="./machination-js/gum-shim.js")
 
+    def get_media_devices(self, origin: str) -> MediaDevices:
+        if origin not in self._media_devices:
+            self._media_devices[origin] = MediaDevices()
+        return self._media_devices[origin]
+
     @Binding
     async def _machination_gum_enumerate_devices(
         self,
-        _ctx: BindingContext,
+        ctx: BindingContext,
     ) -> list[MediaDeviceInfo]:
-        self._frame = _ctx.frame
-        return self._devices.all_devices
+        """Return a list of all devices the the mocked context should present."""
+        origin = to_origin(ctx.frame.url)
+        devices = self.get_media_devices(origin)
+
+        return devices.all_devices
