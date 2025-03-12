@@ -4,13 +4,23 @@ Machination is a framework to run and analyze the behavior of web applications a
 
 ## Installation
 
-Currently, Machination is not published on PyPI. You can run it using [`hatch`](https://hatch.pypa.io/) in a clone of this repository:
+Currently, Machination is not published on PyPI. To run it, first [install Hatch](https://hatch.pypa.io/latest/install/). Then:
 ```bash
-# Install hatch
-pip3 install hatch
+# Clone the repository
+git clone https://github.com/UPB-SysSec/machination
+cd machination
 
 # Install Playwright browsers
 hatch run playwright install
+```
+
+You may also need to install missing packages for `libopus`, `libvpx`, and `ffmpeg`:
+```
+# Debian
+apt install libopus-dev libvpx-dev
+
+# MacOS
+brew install pkg-config ffmpeg libopus libvpx
 ```
 
 ## Usage
@@ -35,4 +45,9 @@ hatch run types:check
 
 # Run unit tests
 hatch test
+```
+
+Test with coverage and view the coverage report:
+```bash
+hatch test --cover && hatch run coverage html && xdg-open htmlcov/index.html 
 ```

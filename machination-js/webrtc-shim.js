@@ -1,148 +1,164 @@
-let __RTCPeerConnection = RTCPeerConnection
+let __RTCPeerConnection = RTCPeerConnection;
 
 RTCPeerConnection = class RTCPeerConnection extends __RTCPeerConnection {
-    constructor(...args) {
-        __machination_log(...args);
-        super();
-        super.addEventListener("icecandidate", this.__machination_on_icecandidate);
+  constructor(...args) {
+    __machination_log(...args);
+    super();
+    super.addEventListener("icecandidate", this.__machination_on_icecandidate);
 
-        // Machination state handling
-        this.__machination_id = window.crypto.randomUUID();
-        this.__machination_local_description = null;
-        this.__machination_remote_description = null;
+    // Machination state handling
+    this.__machination_id = window.crypto.randomUUID();
+    this.__machination_local_description = null;
+    this.__machination_remote_description = null;
 
-        super.addEventListener("signalingstatechange", function (ev) {
-            __machination_log("signalingstatechange " + this.signalingState);
-        })
-        __machination_webrtc_register({ "object": this, "args": args });
+    super.addEventListener("signalingstatechange", function (ev) {
+      __machination_log("signalingstatechange " + this.signalingState);
+    });
+    __machination_webrtc_register({ object: this, args: args });
+  }
+
+  // Because localDescription is not async, the stored value needs to be continually updated when the relevant information changes.
+  get localDescription() {
+    return this.__machination_local_description;
+  }
+
+  get remoteDescription() {
+    return this.__machination_remote_description;
+  }
+
+  addTrack(track, ...args) {
+    // schedule the call in machination, this may run later
+    let mach_data = {
+      id: track.id,
+      kind: track.kind,
+    };
+    __machination_webrtc_add_track(this.__machination_id, mach_data);
+
+    return super.addTrack(track, ...args);
+  }
+
+  createOffer(...args) {
+    // returns a promise
+    return __machination_webrtc_create_offer(this.__machination_id, ...args);
+  }
+
+  createAnswer(...args) {
+    // returns a promise
+    return __machination_webrtc_create_answer(this.__machination_id, ...args);
+  }
+
+  setLocalDescription(...args) {
+    // returns a promise
+    return __machination_webrtc_set_local_description(
+      this.__machination_id,
+      ...args
+    ).then((dsc) => {
+      // new RTCSessionDescription(options) is deprecated. However, at least BigBlueButton depends on this.localDescription being delivered as this DOM object instead of the generic object style.
+      dsc = new RTCSessionDescription(dsc);
+      this.__machination_local_description = dsc;
+    });
+  }
+
+  setRemoteDescription(...args) {
+    // returns a promise
+    return __machination_webrtc_set_remote_description(
+      this.__machination_id,
+      ...args
+    );
+  }
+
+  addIceCandidate(...args) {
+    // returns a promise
+    return __machination_webrtc_add_ice_candidate(
+      this.__machination_id,
+      ...args
+    );
+  }
+
+  createDataChannel(...args) {
+    if (args.length >= 2 && args[1].negotiated == true) {
+      __machination_log(
+        "Adding pre-negotiated data channel; this is not yet supported."
+      );
     }
+    // This may be racey if an out-of-band channel is immediately used.
+    __machination_webrtc_create_data_channel(this.__machination_id, ...args);
+    return super.createDataChannel(...args);
+  }
 
-    // Because localDescription is not async, the stored value needs to be continually updated when the relevant information changes.
-    get localDescription() {
-        return this.__machination_local_description;
-    }
+  close() {
+    // schedules promises in the background
+    __machination_log("pc.close called");
+    __machination_webrtc_close(this.__machination_id);
+  }
 
-    get remoteDescription() {
-        return this.__machination_remote_description;
-    }
+  __machination_create_browser_offer(...args) {
+    // return a promise
+    return super.createOffer(...args);
+  }
 
-    addTrack(track, ...args) {
-        // schedule the call in machination, this may run later
-        let mach_data = {
-            id: track.id,
-            kind: track.kind,
-        }
-        __machination_webrtc_add_track(this.__machination_id, mach_data)
+  __machination_create_browser_answer(...args) {
+    // return a promise
+    return super.createAnswer(...args);
+  }
 
-        return super.addTrack(track, ...args)
-    }
+  __machination_set_local_description(...args) {
+    // return a promise
+    return super.setLocalDescription(...args);
+  }
 
-    createOffer(...args) {
-        // returns a promise
-        return __machination_webrtc_create_offer(this.__machination_id, ...args);
-    }
+  __machination_set_client_local_description(dsc) {
+    // synchronous call
+    this.__machination_local_description = new RTCSessionDescription(dsc);
+  }
 
-    createAnswer(...args) {
-        // returns a promise
-        return __machination_webrtc_create_answer(this.__machination_id, ...args);
-    }
+  __machination_set_client_remote_description(dsc) {
+    // synchronous call
+    this.__machination_remote_description = new RTCSessionDescription(dsc);
+  }
 
-    setLocalDescription(...args) {
-        // returns a promise
-        return __machination_webrtc_set_local_description(this.__machination_id, ...args).then(dsc => {
-            // new RTCSessionDescription(options) is deprecated. However, at least BigBlueButton depends on this.localDescription being delivered as this DOM object instead of the generic object style.
-            dsc = new RTCSessionDescription(dsc);
-            this.__machination_local_description = dsc;
-        })
-    }
+  __machination_get_local_description() {
+    // synchronous return
+    return super.localDescription;
+  }
+  __machination_get_remote_description() {
+    // synchronous return
+    return super.remoteDescription;
+  }
 
-    setRemoteDescription(...args) {
-        // returns a promise
-        return __machination_webrtc_set_remote_description(this.__machination_id, ...args);
-    }
+  __machination_set_remote_description(...args) {
+    // return a promise
+    return super.setRemoteDescription(...args);
+  }
 
-    addIceCandidate(...args) {
-        // returns a promise
-        return __machination_webrtc_add_ice_candidate(this.__machination_id, ...args);
-    }
+  __machination_add_ice_candidate(...args) {
+    // return a promise
+    return super.addIceCandidate(...args);
+  }
 
-    createDataChannel(...args) {
-        if (args.length >= 2 && args[1].negotiated == true) {
-            __machination_log("Adding pre-negotiated data channel; this is not yet supported.");
-        }
-        // This may be racey if an out-of-band channel is immediately used.
-        __machination_webrtc_create_data_channel(this.__machination_id, ...args)
-        return super.createDataChannel(...args);
-    }
+  __machination_close() {
+    super.close();
+  }
 
-    close() {
-        // schedules promises in the background
-        __machination_log("pc.close called");
-        __machination_webrtc_close(this.__machination_id);
+  __machination_on_icecandidate(event) {
+    if (typeof event.__machination_seen === "undefined") {
+      __machination_webrtc_on_icecandidate(
+        this.__machination_id,
+        event.candidate
+      );
+      event.stopImmediatePropagation();
     }
+  }
+  __machination_client_on_icecandidate(candidate) {
+    __machination_log(candidate);
+    if (candidate !== null) {
+      candidate = new RTCIceCandidate(candidate);
+    }
+    var event = new RTCPeerConnectionIceEvent("icecandidate", {
+      candidate: candidate,
+    });
+    event.__machination_seen = true;
 
-    __machination_create_browser_offer(...args) {
-        // return a promise
-        return super.createOffer(...args);
-    }
-
-    __machination_create_browser_answer(...args) {
-        // return a promise
-        return super.createAnswer(...args);
-    }
-
-    __machination_set_local_description(...args) {
-        // return a promise
-        return super.setLocalDescription(...args);
-    }
-
-    __machination_set_client_local_description(dsc) {
-        // synchronous call
-        this.__machination_local_description = new RTCSessionDescription(dsc);
-    }
-
-    __machination_set_client_remote_description(dsc) {
-        // synchronous call
-        this.__machination_remote_description = new RTCSessionDescription(dsc);
-    }
-
-    __machination_get_local_description() {
-        // synchronous return
-        return super.localDescription;
-    }
-    __machination_get_remote_description() {
-        // synchronous return
-        return super.remoteDescription;
-    }
-
-    __machination_set_remote_description(...args) {
-        // return a promise
-        return super.setRemoteDescription(...args);
-    }
-
-    __machination_add_ice_candidate(...args) {
-        // return a promise
-        return super.addIceCandidate(...args);
-    }
-
-    __machination_close() {
-        super.close();
-    }
-
-    __machination_on_icecandidate(event) {
-        if (typeof event.__machination_seen === "undefined") {
-            __machination_webrtc_on_icecandidate(this.__machination_id, event.candidate);
-            event.stopImmediatePropagation();
-        }
-    }
-    __machination_client_on_icecandidate(candidate) {
-        __machination_log(candidate)
-        if (candidate !== null) {
-            candidate = new RTCIceCandidate(candidate);
-        }
-        var event = new RTCPeerConnectionIceEvent("icecandidate", { candidate: candidate });
-        event.__machination_seen = true;
-
-        this.dispatchEvent(event);
-    }
-}
+    this.dispatchEvent(event);
+  }
+};
