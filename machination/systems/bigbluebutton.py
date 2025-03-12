@@ -13,8 +13,6 @@ from machination.systems.abstract_system import Conference, ConferenceSession, C
 if TYPE_CHECKING:
     from PIL.Image import Image
 
-    from machination.client.websocket import WebSocket
-
 
 logging.getLogger().setLevel(logging.INFO)
 
@@ -78,8 +76,6 @@ class BBBClient(ConferenceSession[BBBUser]):
         self._ctx = ctx.context
         self.meeting = meeting
 
-        self._websockets: list[WebSocket] = []
-
     async def join(self) -> None:
         """Join the given meeting and enable both the microphone and the camera."""
 
@@ -87,7 +83,6 @@ class BBBClient(ConferenceSession[BBBUser]):
         self.page = page
 
         await self._ctx.grant_permissions(["microphone", "camera"])
-        self._mctx.on("websocket", self._on_websocket)
         await self._intercept_mach_context(self._mctx)
 
         # Join the meeting room via Greenlight
@@ -164,16 +159,6 @@ class BBBClient(ConferenceSession[BBBUser]):
 
     async def kick_other(self, user: BBBUser) -> None:
         raise NotImplementedError
-
-    async def _on_websocket(self, ws: WebSocket) -> None:
-        ws.client_send_hook = self.on_client_send
-        ws.server_send_hook = self.on_server_send
-
-    async def on_server_send(self, ws: WebSocket, data: str) -> None:
-        await ws.send_to_client(data)
-
-    async def on_client_send(self, ws: WebSocket, data: str) -> None:
-        await ws.send_to_server(data)
 
 
 async def main() -> None:
