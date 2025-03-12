@@ -36,8 +36,8 @@ class BufferedMediaBlackhole:
     async def _consume(self) -> None:
         while True:
             try:
-                now = time.time()
                 frame = await self._track.recv()
+                now = time.time()
                 self._buffer.append(BufferItem(now, frame))
             except MediaStreamError:
                 return
@@ -53,9 +53,17 @@ class BufferedMediaBlackhole:
         return [i.frame for i in self._buffer]
 
     @property
+    def _last_entry(self) -> BufferItem:
+        """The most recent item received by this consumer."""
+        if len(self._buffer) == 0:
+            msg = "This receiver has not received any frames yet."
+            raise ValueError(msg)
+        return self._buffer[-1]
+
+    @property
     def last_frame(self) -> Frame | Packet:
         """The most recent frame received by this consumer."""
-        return self._buffer[-1].frame
+        return self._last_entry.frame
 
     @property
     def last_audio_frame(self) -> AudioFrame:
@@ -76,6 +84,15 @@ class BufferedMediaBlackhole:
         if isinstance(frame, VideoFrame):
             return frame
         raise TypeError
+
+    def recently_received_frames(self, *, timeout: float = 1) -> bool:
+        """Determine whether the connection recently received a frame."""
+        if len(self.buffer) == 0:
+            # No frames received at all
+            return False
+
+        time_since_frame = (time.time()) - self._last_entry.timestamp
+        return time_since_frame < timeout
 
     async def start(self) -> None:
         """Start consuming frames."""
@@ -153,6 +170,11 @@ class TrackRegistry(AsyncIOEventEmitter):
         """Return the track associated to the given track id."""
         return [i for i in self._entries if i.track.id == track_id and (side is None or i.side == side)]
 
+    def get_all_sending_tracks(self, side: Literal["server", "browser"] | None) -> list[MediaStreamTrack]:
+        """Get all sending tracks from this registry."""
+        candidates = [i for i in self._entries if i.side == side]
+        return [i.track for i in candidates if i.recorder is None]
+
     def get_sending_track(self, side: Literal["server", "browser"] | None, *, track_id: str) -> MediaStreamTrack:
         """Get a sending track from this registry.
 
@@ -162,6 +184,11 @@ class TrackRegistry(AsyncIOEventEmitter):
         if len(candidates) != 1:
             raise ValueError
         return candidates[0].track
+
+    def get_all_recorders(self, side: Literal["server", "browser"] | None) -> list[BufferedMediaBlackhole]:
+        """Get all recorders from this registry."""
+        candidates = [i for i in self._entries if i.side == side]
+        return [i.recorder for i in candidates if i.recorder is not None]
 
     def get_recorder(self, side: Literal["server", "browser"] | None, *, track_id: str) -> BufferedMediaBlackhole:
         """Get a recorder from this registry.

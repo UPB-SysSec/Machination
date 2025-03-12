@@ -13,7 +13,7 @@ from av.frame import Frame
 from av.packet import Packet
 from av.video.frame import VideoFrame
 
-from machination.media.analysis import has_color, has_tone
+from machination.media.analysis import has_color, has_tone, prepare_tone_frame
 from machination.media.markers import color_default, color_marker, tone_default, tone_marker
 
 
@@ -91,6 +91,10 @@ class MarkableTrack(MediaStreamTrack, Generic[T]):
     @abstractmethod
     async def recv(self) -> T: ...
 
+    @abstractmethod
+    def mark(self) -> None:
+        """Mark this stream."""
+
     @staticmethod
     @abstractmethod
     def is_marked(frame: T) -> bool | None:
@@ -140,8 +144,6 @@ class ToneAudioStreamTrack(AudioStreamTrack):
         if self.readyState != "live":
             raise MediaStreamError
 
-        volume = self.volume * 32767
-
         sample_rate = 8000
         samples = int(AUDIO_PTIME * sample_rate)
 
@@ -153,9 +155,14 @@ class ToneAudioStreamTrack(AudioStreamTrack):
             wait = self._start + (self._timestamp / sample_rate) - time.time()
             await asyncio.sleep(wait)
 
-        sample_ctr = np.arange(self._timestamp, self._timestamp + samples).reshape((1, samples))
         frame = AudioFrame.from_ndarray(
-            (np.sin(sample_ctr * 2 * np.pi * self.frequency / sample_rate) * volume).astype("int16"),
+            prepare_tone_frame(
+                frequency=self.frequency,
+                sample_rate=sample_rate,
+                samples=samples,
+                volume=self.volume * 32767,
+                sample_offset=self._timestamp,
+            ).astype("int16"),
             format="s16",
             layout="mono",
         )
@@ -186,6 +193,15 @@ class MarkableAudioStreamTrack(ToneAudioStreamTrack, MarkableTrack[AudioFrame]):
     @staticmethod
     def is_marked(frame: AudioFrame | list[AudioFrame]) -> bool | None:
         return has_tone(frame, tone_marker, tone_default)
+
+
+def is_marked(frame: Frame | Packet) -> bool | None:
+    """Return whether the given frame is marked."""
+    if isinstance(frame, AudioFrame):
+        return MarkableAudioStreamTrack.is_marked(frame)
+    if isinstance(frame, VideoFrame):
+        return MarkableVideoStreamTrack.is_marked(frame)
+    raise TypeError
 
 
 class EmptyTrack(MediaStreamTrack):

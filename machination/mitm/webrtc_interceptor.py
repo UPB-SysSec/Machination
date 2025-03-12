@@ -2,21 +2,22 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import aiortc
 from aiortc import RTCSessionDescription
 from aiortc.rtcconfiguration import RTCConfiguration, RTCIceServer
 
 from machination.media.receiver import BufferedMediaBlackhole, TrackRegistry
+from machination.media.tracks import make_placeholder_loop
 from machination.mitm.sdp import check_description_consistency, sdp_parse
-from machination.mitm.streams import ensure_tracks
+from machination.mitm.streams import SdpModification, TrackProvider, ensure_tracks
 
 if TYPE_CHECKING:
     from aiortc.mediastreams import MediaStreamTrack
     from aiortc.rtcdatachannel import RTCDataChannel
     from aiortc.rtcicetransport import RTCIceCandidate
-    from aiortc.sdp import SessionDescription
+    from aiortc.sdp import MediaDescription, SessionDescription
 
     from machination.client.webrtc import RTCDataChannelOptions, RTCOfferOptions, RTCPeerConnection
 
@@ -42,6 +43,11 @@ logging.getLogger("aioice.ice").setLevel(logging.WARNING)
 logging.getLogger("aiortc.rtcdtlstransport").setLevel(logging.DEBUG)
 
 
+def placeholder_track_provider(media: MediaDescription) -> MediaStreamTrack:
+    """Create a placeholder media stream of the appropriate kind."""
+    return make_placeholder_loop(media.kind)
+
+
 class RTCInterceptor:
     """Helper for intercepting a WebRTC connection.
 
@@ -56,6 +62,14 @@ class RTCInterceptor:
         self._datachannel_map: dict[RTCDataChannel, RTCDataChannel] = {}
 
         self._browser_local_description: RTCSessionDescription | None = None
+
+        self._sdp_modification_client_to_server: SdpModification | None = None
+        self._sdp_modification_server_to_client: SdpModification | None = None
+
+        self._track_provider_to_server: TrackProvider | None = None
+        self._track_provider_to_client: TrackProvider | None = None
+
+        self.honor_close = True
 
     @staticmethod
     async def new(pc: RTCPeerConnection, track_registry: TrackRegistry) -> RTCInterceptor:
@@ -170,11 +184,19 @@ class RTCInterceptor:
 
     async def _on_server_connection_state(self) -> None:
         """Called when aiortc changes the connection state for the server connection."""
-        logger.info("server: connectionstatechange: %s", self._server_connection.connectionState)
+        connection_state = self._server_connection.connectionState
+        logger.info("server: connectionstatechange: %s", connection_state)
+
+        if connection_state == "closed" and self.honor_close:
+            await self._client_connection.close()
 
     async def _on_client_connection_state(self) -> None:
         """Called when aiortc changes the connection state for the client connection."""
-        logger.info("client: connectionstatechange: %s", self._client_connection.connectionState)
+        connection_state = self._client_connection.connectionState
+        logger.info("client: connectionstatechange: %s", connection_state)
+
+        if connection_state == "closed" and self.honor_close:
+            await self._server_connection.close()
 
     async def _on_server_ice_connection_state(self) -> None:
         """Called when aiortc changes the ICE connection state for the server connection."""
@@ -294,7 +316,27 @@ class RTCInterceptor:
         This adds placeholder tracks (may be replaced by relay tracks) to the target for all media entries that are
         missing in the target peer connection."""
 
-        return await ensure_tracks(target, sdp)
+        side: Literal["server", "browser"]
+        if target is self._client_connection:
+            side = "browser"
+            if self._sdp_modification_server_to_client is not None:
+                sdp = self._sdp_modification_server_to_client(sdp)
+            track_provider = self._track_provider_to_client
+        if target is self._server_connection:
+            side = "server"
+            if self._sdp_modification_client_to_server is not None:
+                sdp = self._sdp_modification_client_to_server(sdp)
+            track_provider = self._track_provider_to_server
+
+        if track_provider is None:
+            track_provider = placeholder_track_provider
+
+        def new_track(media: MediaDescription) -> MediaStreamTrack:
+            track = track_provider(media)
+            self._track_registry.add_track(track, side)
+            return track
+
+        return await ensure_tracks(target, sdp, new_track)
 
     async def _on_server_track(self, track: MediaStreamTrack) -> None:
         """Called when aiortc receives a new track on the server connection."""
