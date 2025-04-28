@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from io import BytesIO
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 import PIL
-from playwright.async_api import Browser
 from pyee.asyncio import AsyncIOEventEmitter
 
 from machination.media.receiver import TrackRegistry
@@ -13,7 +11,7 @@ from machination.mitm.webrtc_interceptor import RTCInterceptor
 
 if TYPE_CHECKING:
     from PIL.Image import Image
-    from playwright.async_api import Browser
+    from playwright.async_api import Browser, ElementHandle, Locator
 
     from machination.client.context import MachinationClientContext
     from machination.client.webrtc import RTCPeerConnection
@@ -23,9 +21,9 @@ UserType = TypeVar("UserType", bound="ConferenceUser")
 SessionType = TypeVar("SessionType", bound="ConferenceSession[Any]")
 
 
-def image_from_bytes(data: bytes) -> Image:
-    """Convert a byte array to an image object."""
-    return PIL.Image.open(BytesIO(data))
+async def element_screenshot(element: Locator | ElementHandle) -> Image:
+    """Record a screenshot of an element as a PIL image."""
+    return PIL.Image.open(await element.screenshot())
 
 
 class UnsupportedFeatureError(Exception):
