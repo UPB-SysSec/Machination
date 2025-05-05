@@ -123,6 +123,7 @@ class BBBClient(ConferenceSession[BBBUser]):
     async def set_video(self, *, enabled: bool) -> None:
         raise NotImplementedError
 
+    @property
     async def video_active(self) -> bool:
         raise NotImplementedError
 

@@ -101,6 +101,7 @@ class MachClient(ConferenceSession[MachUser]):
         # Not implemented in machination_conf
         raise NotImplementedError
 
+    @property
     async def video_active(self) -> bool:
         # Not implemented in machination_conf
         return True

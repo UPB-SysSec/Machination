@@ -110,6 +110,7 @@ class ConferenceSession(ABC, Generic[UserType], AsyncIOEventEmitter):
     async def set_video(self, *, enabled: bool) -> None:
         """Toggle the outgoing video stream."""
 
+    @property
     @abstractmethod
     async def video_active(self) -> bool:
         """Returns whether the outgoing video stream is currently active according to the user interface."""
