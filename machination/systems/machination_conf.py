@@ -44,11 +44,6 @@ class MachConference(Conference["MachClient"]):
         ctx = await new_context(browser, name=user_name)
         return MachClient(ctx, self, user_name)
 
-    async def new_sessions(self, browser: Browser, user_names: list[str]) -> list[MachClient]:
-        """Create multiple user sessions in the meeting with the given user names."""
-        clients = [self.new_session(browser, user_name) for user_name in user_names]
-        return await asyncio.gather(*clients)
-
     @property
     def meeting_id(self) -> str:
         raise NotImplementedError

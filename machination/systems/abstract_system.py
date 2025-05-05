@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Iterable, TypeVar
 
 import PIL
 from pyee.asyncio import AsyncIOEventEmitter
@@ -52,6 +53,11 @@ class Conference(ABC, Generic[SessionType]):
     @abstractmethod
     async def new_session(self, browser: Browser, user_name: str, *, moderator: bool = False) -> SessionType:
         """Start a new session in the given browser."""
+
+    async def new_sessions(self, browser: Browser, user_names: Iterable[str]) -> list[SessionType]:
+        """Create multiple user sessions in the meeting with the given user names."""
+        clients = [self.new_session(browser, user_name) for user_name in user_names]
+        return await asyncio.gather(*clients)
 
 
 class ConferenceUser:

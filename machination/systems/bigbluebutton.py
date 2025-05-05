@@ -38,11 +38,6 @@ class BBBConference(Conference["BBBClient"]):
         self.sessions.append(client)
         return client
 
-    async def new_sessions(self, browser: Browser, user_names: list[str]) -> list[BBBClient]:
-        """Create multiple user sessions in the meeting with the given user names."""
-        clients = [self.new_session(browser, user_name) for user_name in user_names]
-        return await asyncio.gather(*clients)
-
     @property
     def meeting_id(self) -> str:
         raise NotImplementedError
