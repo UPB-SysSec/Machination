@@ -34,9 +34,6 @@ class UnsupportedFeatureError(Exception):
 class ConferenceProvider(Generic[ConferenceType], ABC):
     """Provider for new conferences."""
 
-    def __init__(self) -> None:
-        pass
-
     @abstractmethod
     async def new_conference(self) -> ConferenceType:
         """Return a newly started conference."""
