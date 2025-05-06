@@ -3,7 +3,6 @@ import asyncio
 import pytest
 from aiortc.mediastreams import MediaStreamTrack
 
-from machination.async_tests import run_async
 from machination.media.analysis import has_color, has_tone
 from machination.media.receiver import BufferedMediaBlackhole, TrackRegistry
 from machination.media.tracks import (
@@ -12,6 +11,7 @@ from machination.media.tracks import (
     MarkableVideoStreamTrack,
     ToneAudioStreamTrack,
 )
+from machination.misc.async_tools import run_async
 
 
 @run_async

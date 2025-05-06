@@ -5,8 +5,8 @@ import logging
 import click
 from playwright.async_api import async_playwright
 
-from machination.async_tests import run_async
 from machination.attacks.lingering import MediaLingering
+from machination.misc.async_tools import run_async
 from machination.systems.machination_conf import MachConferenceProvider
 
 logger = logging.getLogger(__name__)

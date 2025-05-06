@@ -1,7 +1,7 @@
 from PIL import Image
 
-from machination.async_tests import run_async
 from machination.media.analysis import has_color
+from machination.misc.async_tools import run_async
 
 
 @run_async
