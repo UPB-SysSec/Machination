@@ -25,7 +25,7 @@ class MachConferenceProvider(ConferenceProvider["MachConference"]):
     def __init__(self, instance_url: str):
         self.instance_url = instance_url
 
-    async def new_conference(self) -> MachConference:
+    async def new_conference(self, browser: Browser) -> MachConference:  # noqa: ARG002
         return MachConference(self.instance_url)
 
     @property

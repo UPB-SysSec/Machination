@@ -25,6 +25,6 @@ async def run(*, headless: bool) -> None:
         c = await p.chromium.launch(headless=headless)
 
         conf_provider = MachConferenceProvider("http://localhost:8080/")
-        conf = await conf_provider.new_conference()
+        conf = await conf_provider.new_conference(c)
         result = await test_case.run(c, conf)  # type: ignore
         logger.info("Finished test run with result: %s", result)

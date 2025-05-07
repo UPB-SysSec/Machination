@@ -35,7 +35,7 @@ class ConferenceProvider(Generic[ConferenceType], ABC):
     """Provider for new conferences."""
 
     @abstractmethod
-    async def new_conference(self) -> ConferenceType:
+    async def new_conference(self, browser: Browser) -> ConferenceType:
         """Return a newly started conference."""
 
     @property
