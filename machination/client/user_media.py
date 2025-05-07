@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import dataclasses
 import uuid
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlparse
 
 from pyee.asyncio import AsyncIOEventEmitter
@@ -72,9 +73,9 @@ class MediaContext(BindingProvider, AsyncIOEventEmitter):
     async def _machination_gum_enumerate_devices(
         self,
         ctx: BindingContext,
-    ) -> list[MediaDeviceInfo]:
+    ) -> list[dict[str, Any]]:
         """Return a list of all devices the the mocked context should present."""
         origin = to_origin(ctx.frame.url)
         devices = self.get_media_devices(origin)
 
-        return devices.all_devices
+        return [dataclasses.asdict(device) for device in devices.all_devices]
