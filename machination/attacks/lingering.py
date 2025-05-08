@@ -5,7 +5,7 @@ from typing import Literal
 from av.video.frame import VideoFrame
 from playwright.async_api import Browser
 
-from machination.attacks.test_case import TestCase, TestResult
+from machination.attacks.experiment import Experiment, Result
 from machination.media.analysis import average_color
 from machination.media.tracks import MarkableTrack, is_marked
 from machination.mitm.streams import markable_track_provider
@@ -13,7 +13,7 @@ from machination.mitm.webrtc_interceptor import RTCInterceptor
 from machination.systems.abstract_system import Conference, ConferenceSession, UserType
 
 
-class MediaLingering(TestCase):
+class MediaLingering(Experiment):
     """Test case: An attacker in a meeting leaves or gets kicked; they try to keep their WebRTC stream open and attempt to continue receiving."""
 
     def __init__(
@@ -26,7 +26,7 @@ class MediaLingering(TestCase):
         self,
         browser: Browser,
         conf: Conference[ConferenceSession[UserType]],
-    ) -> TestResult:
+    ) -> Result:
         # Setup: Victim in a meeting with an attacker.
         attacker_session = await conf.new_session(browser, "Attacker")
         victim_1_session = await conf.new_session(browser, "Victim")
@@ -71,17 +71,15 @@ class MediaLingering(TestCase):
         receivers = attacker_session.track_registry.get_all_recorders(side="server")
         # if len(receivers) != len(victim_tracks): Allow observer
         #     raise ValueError
-        results: list[TestResult] = []
+        results: list[Result] = []
         for r in receivers:
             if isinstance(r.last_frame, VideoFrame):
                 logging.info("video color %s", average_color(r.last_frame))
 
             if is_marked(r.last_frame):
-                results.append(TestResult.VULNERABLE)
+                results.append(Result.VULNERABLE)
             else:
-                results.append(TestResult.SAFE)
+                results.append(Result.SAFE)
 
         logging.info(results)
-        if any(result == TestResult.VULNERABLE for result in results):
-            return TestResult.VULNERABLE
-        return TestResult.SAFE
+        return Result.flatten(results)

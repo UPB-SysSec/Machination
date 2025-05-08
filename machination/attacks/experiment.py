@@ -12,15 +12,23 @@ if TYPE_CHECKING:
     from machination.systems.abstract_system import Conference, ConferenceSession, UserType
 
 
-class TestResult(Enum):
+class Result(Enum):
     """Short description of whether a system is vulnerable to a particular attack."""
 
     SAFE = "safe"
     VULNERABLE = "vulnerable"
     INCONCLUSIVE = "inconclusive"
 
+    @staticmethod
+    def flatten(results: list[Result]) -> Result:
+        if Result.VULNERABLE in results:
+            return Result.VULNERABLE
+        if Result.INCONCLUSIVE in results:
+            return Result.INCONCLUSIVE
+        return Result.SAFE
 
-class TestCase(ABC):
+
+class Experiment(ABC):
     """Test case for a potential attack on a conference."""
 
     @abstractmethod
@@ -28,5 +36,5 @@ class TestCase(ABC):
         self,
         browser: Browser,
         conf: Conference[ConferenceSession[UserType]],
-    ) -> TestResult:
+    ) -> Result:
         """Run this test case and produce a description of its result."""
