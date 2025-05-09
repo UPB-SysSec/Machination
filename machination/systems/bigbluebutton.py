@@ -2,16 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import sys
 from typing import TYPE_CHECKING
-
-from playwright.async_api import Browser, async_playwright
 
 from machination.client.context import MachinationClientContext, new_context
 from machination.systems.abstract_system import Conference, ConferenceSession, ConferenceUser
 
 if TYPE_CHECKING:
     from PIL.Image import Image
+    from playwright.async_api import Browser
 
 
 logging.getLogger().setLevel(logging.INFO)
@@ -155,20 +153,3 @@ class BBBClient(ConferenceSession[BBBUser]):
 
     async def kick_other(self, user: BBBUser) -> None:
         raise NotImplementedError
-
-
-async def main() -> None:
-    room_url = sys.argv[1]
-
-    async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=False, ignore_default_args=["--mute-audio"])
-
-        m = BBBConference(room_url)
-        (c1,) = await m.new_sessions(browser, ["Alice"])
-
-        await asyncio.sleep(300)
-        await browser.close()
-
-
-if __name__ == "__main__":
-    asyncio.run(main())
