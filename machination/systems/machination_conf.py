@@ -48,6 +48,10 @@ class MachConference(Conference["MachClient"]):
     def meeting_id(self) -> str:
         raise NotImplementedError
 
+    @property
+    def moderator_session(self) -> None:
+        return None
+
 
 class MachUser(ConferenceUser):
     """User in a machination_conf meeting."""

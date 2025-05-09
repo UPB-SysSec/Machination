@@ -56,6 +56,11 @@ class Conference(ABC, Generic[SessionType]):
         clients = [self.new_session(browser, user_name) for user_name in user_names]
         return await asyncio.gather(*clients)
 
+    @property
+    @abstractmethod
+    def moderator_session(self) -> SessionType | None:
+        """The moderator session that hosts this session."""
+
 
 class ConferenceUser:
     @property

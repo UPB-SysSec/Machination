@@ -18,9 +18,9 @@ logging.getLogger().setLevel(logging.INFO)
 class BBBConference(Conference["BBBClient"]):
     """An active BigBlueButton meeting."""
 
-    def __init__(self, url: str) -> None:
+    def __init__(self, url: str, moderator_session: BBBClient) -> None:
         self.url = url
-        self._sessions: list[BBBClient] = []
+        self._moderator_session = moderator_session
 
     async def new_session(self, browser: Browser, user_name: str, *, moderator: bool = False) -> BBBClient:
         """Create a new user session in the meeting with the given user name."""
@@ -28,29 +28,17 @@ class BBBConference(Conference["BBBClient"]):
 
         await client.join()
         if moderator:
-            moderator_session = await self.find_moderator()
-            if moderator_session is None:
-                raise ValueError
-            await moderator_session.promote_to_moderator(client.as_user)
+            await self.moderator_session.promote_to_moderator(client.as_user)
 
-        self.sessions.append(client)
         return client
 
     @property
     def meeting_id(self) -> str:
         raise NotImplementedError
 
-    async def find_moderator(self) -> BBBClient | None:
-        """Return a moderator in the session, if there is one."""
-        for s in self._sessions:
-            if await s.is_moderator:
-                return s
-        return None
-
     @property
-    def sessions(self) -> list[BBBClient]:
-        """Return all known sessions in this conference."""
-        return list(self._sessions)
+    def moderator_session(self) -> BBBClient:
+        return self._moderator_session
 
 
 class BBBUser(ConferenceUser):
