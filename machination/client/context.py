@@ -6,13 +6,12 @@ from typing import TYPE_CHECKING
 from machination.client.binding import Binding, BindingContext
 from machination.client.user_media import MediaContext
 from machination.client.webrtc import WebRTCContext
-from machination.client.websocket import WebSocketContext
 
 if TYPE_CHECKING:
     from playwright.async_api import Browser, BrowserContext
 
 
-class MachinationClientContext(WebSocketContext, WebRTCContext, MediaContext):
+class MachinationClientContext(WebRTCContext, MediaContext):
     """Extended context bound to a playwright browser context.
 
     This gives access to functionality provided by the machination hooks.
