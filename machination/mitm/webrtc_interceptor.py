@@ -255,10 +255,30 @@ class RTCInterceptor:
         return self._server_connection.localDescription
 
     async def _local_description_hook(
-        self, _pc: RTCPeerConnection, sdp: RTCSessionDescription
+        self, _pc: RTCPeerConnection, sdp: RTCSessionDescription | None
     ) -> RTCSessionDescription:
         """Called when the client attempts to save its local description via the browser API."""
-        logger.info("client called setLocalDescription(<%s>): %s", sdp.type, _pc.mach_id)
+        implicit_local_description = False
+
+        if sdp is None:
+            implicit_local_description = True
+            logger.info("client called setLocalDescription(): %s", _pc.mach_id)
+
+            state = self._server_connection.signalingState
+            if state in ("stable", "have-local-offer"):
+                sdp = await self._offer_hook(self._browser_connection, None)
+            elif state in ("have-remote-offer", "have-local-pranswer"):
+                sdp = await self._answer_hook(self._browser_connection)
+            elif state == "have-remote-pranswer":
+                sdp = None
+            else:  # closed
+                raise ValueError
+
+            if sdp is None:
+                # No new implicit local description to apply
+                return self._server_connection.localDescription
+        else:
+            logger.info("client called setLocalDescription(<%s>): %s", sdp.type, _pc.mach_id)
 
         # In the browser, createOffer/createAnswer returned our modified SDP offer/answer from the server connection.
         # Therefore, whatever the client did to it, it should remain compatible with our server connection.
@@ -275,7 +295,7 @@ class RTCInterceptor:
 
         # Only apply the local description if it is an offer. When this is an answer, we already applied it locally in
         # the answer hook.
-        if sdp.type == "offer":
+        if sdp.type == "offer" or implicit_local_description:
             await asyncio.create_task(server_local_description())
 
         await self._browser_connection.set_local_description(self._browser_local_description)

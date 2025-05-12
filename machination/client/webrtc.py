@@ -164,7 +164,7 @@ class RTCPeerConnection:
 
         self.local_description_hook: (
             Callable[
-                [RTCPeerConnection, RTCSessionDescription],
+                [RTCPeerConnection, RTCSessionDescription | None],
                 Awaitable[RTCSessionDescription],
             ]
             | None
@@ -205,13 +205,18 @@ class RTCPeerConnection:
             return await self.answer_hook(self)
         return await self.create_browser_answer()
 
-    async def on_set_local_description(self, sdp: RTCSessionDescription) -> RTCSessionDescription:
+    async def on_set_local_description(self, sdp: RTCSessionDescription | None) -> RTCSessionDescription:
         """Called when the client attempts to call setLocalDescription."""
         await self._ready_flag.wait()
         if self.local_description_hook is not None:
             return await self.local_description_hook(self, sdp)
-        msg = "Hook must be set"
-        raise ValueError(msg)
+
+        if sdp is not None:
+            await self.set_local_description(sdp)
+        else:
+            await self.set_implicit_local_description()
+            sdp = await self.get_local_description()
+        return sdp
 
     async def on_set_remote_description(self, sdp: RTCSessionDescription) -> None:
         """Called when the client attempts to call setRemoteDescription."""
@@ -243,6 +248,13 @@ class RTCPeerConnection:
         logger.info("Setting local description: %s", self._mach_id)
         await self._pc_handle.evaluate(
             "(pc, sdp) => pc.__machination_set_local_description(sdp)", dataclasses.asdict(sdp)
+        )
+
+    async def set_implicit_local_description(self) -> None:
+        """Set the local description in the browser, using an appropriate offer or answer by the browser."""
+        logger.info("Setting local description: %s", self._mach_id)
+        await self._pc_handle.evaluate(
+            "pc => pc.__machination_set_local_description()",
         )
 
     async def set_remote_description(self, sdp: RTCSessionDescription) -> None:
@@ -423,16 +435,12 @@ class WebRTCContext(BindingProvider, AsyncIOEventEmitter):
 
     @Binding
     async def _machination_webrtc_set_local_description(
-        self, _ctx: BindingContext, pc_id: str, sdp: dict[str, Any]
+        self, _ctx: BindingContext, pc_id: str, sdp_dict: dict[str, Any] | None = None
     ) -> dict[str, str]:
         """Called when the client stores the local description from its offer/answer."""
-        # TODO: Missing support for implicit description
-        # https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/setLocalDescription#implicit_description
-        if sdp is None:
-            raise NotImplementedError
-
         pc = await pc_registry.get(pc_id)
-        return dataclasses.asdict(await pc.on_set_local_description(RTCSessionDescription(**sdp)))
+        sdp = None if sdp_dict is None else RTCSessionDescription(**sdp_dict)
+        return dataclasses.asdict(await pc.on_set_local_description(sdp))
 
     @Binding
     async def _machination_webrtc_set_remote_description(
