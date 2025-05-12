@@ -22,7 +22,7 @@ class AnimatedColorVideoStreamTrack(VideoStreamTrack):
     A video track that returns an animated color placeholder.
     """
 
-    def __init__(self, width: int = 480, height: int = 360) -> None:
+    def __init__(self, width: int = 320, height: int = 240) -> None:
         super().__init__()
         self.counter = 0
         self.num_frames = 30
@@ -57,7 +57,7 @@ class ColorVideoStreamTrack(VideoStreamTrack):
     A video track that returns a static color placeholder.
     """
 
-    def __init__(self, color: Color = (255, 255, 255), width: int = 480, height: int = 360) -> None:
+    def __init__(self, color: Color = (255, 255, 255), width: int = 320, height: int = 240) -> None:
         super().__init__()
         self.width = width
         self.height = height
