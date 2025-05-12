@@ -462,7 +462,7 @@ class WebRTCContext(BindingProvider, AsyncIOEventEmitter):
 
     @Binding
     async def _machination_webrtc_create_data_channel(
-        self, _ctx: BindingContext, pc_id: str, label: str, options_dict: dict[str, Any] | None
+        self, _ctx: BindingContext, pc_id: str, label: str, options_dict: dict[str, Any] | None = None
     ) -> None:
         """Called when the client reports a new ICE candidate to the browser via its RTCPeerConnection."""
         pc = await pc_registry.get(pc_id)
