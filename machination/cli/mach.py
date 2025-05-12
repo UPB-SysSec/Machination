@@ -7,6 +7,7 @@ import click
 
 from machination.__about__ import __version__
 from machination.cli.interactive import interactive
+from machination.cli.run import run
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,7 @@ def ensure_tmpdirs() -> None:
 
 
 main.add_command(interactive)
+main.add_command(run)
 
 if __name__ == "__main__":
     main()

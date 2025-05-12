@@ -1,11 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 from abc import ABC, abstractmethod
-from io import BytesIO
-from typing import TYPE_CHECKING, Any, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Iterable, TypeVar
 
 import PIL
-from playwright.async_api import Browser
 from pyee.asyncio import AsyncIOEventEmitter
 
 from machination.media.receiver import TrackRegistry
@@ -13,7 +12,7 @@ from machination.mitm.webrtc_interceptor import RTCInterceptor
 
 if TYPE_CHECKING:
     from PIL.Image import Image
-    from playwright.async_api import Browser
+    from playwright.async_api import Browser, ElementHandle, Locator
 
     from machination.client.context import MachinationClientContext
     from machination.client.webrtc import RTCPeerConnection
@@ -23,9 +22,9 @@ UserType = TypeVar("UserType", bound="ConferenceUser")
 SessionType = TypeVar("SessionType", bound="ConferenceSession[Any]")
 
 
-def image_from_bytes(data: bytes) -> Image:
-    """Convert a byte array to an image object."""
-    return PIL.Image.open(BytesIO(data))
+async def element_screenshot(element: Locator | ElementHandle) -> Image:
+    """Record a screenshot of an element as a PIL image."""
+    return PIL.Image.open(await element.screenshot())
 
 
 class UnsupportedFeatureError(Exception):
@@ -34,9 +33,6 @@ class UnsupportedFeatureError(Exception):
 
 class ConferenceProvider(Generic[ConferenceType], ABC):
     """Provider for new conferences."""
-
-    def __init__(self) -> None:
-        pass
 
     @abstractmethod
     async def new_conference(self) -> ConferenceType:
@@ -54,6 +50,11 @@ class Conference(ABC, Generic[SessionType]):
     @abstractmethod
     async def new_session(self, browser: Browser, user_name: str, *, moderator: bool = False) -> SessionType:
         """Start a new session in the given browser."""
+
+    async def new_sessions(self, browser: Browser, user_names: Iterable[str]) -> list[SessionType]:
+        """Create multiple user sessions in the meeting with the given user names."""
+        clients = [self.new_session(browser, user_name) for user_name in user_names]
+        return await asyncio.gather(*clients)
 
 
 class ConferenceUser:
@@ -109,6 +110,7 @@ class ConferenceSession(ABC, Generic[UserType], AsyncIOEventEmitter):
     async def set_video(self, *, enabled: bool) -> None:
         """Toggle the outgoing video stream."""
 
+    @property
     @abstractmethod
     async def video_active(self) -> bool:
         """Returns whether the outgoing video stream is currently active according to the user interface."""

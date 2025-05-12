@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import functools
 import logging
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Concatenate, Generic, NamedTuple, ParamSpec, Self, TypeVar
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Concatenate, Generic, NamedTuple, ParamSpec, TypeVar
 
 if TYPE_CHECKING:
     from playwright.async_api import BrowserContext, Frame, Page
@@ -94,7 +94,7 @@ class Binding(Generic[S]):
 class BindingProvider:
     """Class that can contain JavaScript bindings to register in a browser context."""
 
-    __bindings: tuple[Binding[Self], ...] = ()
+    __bindings: tuple[Binding[Any], ...] = ()
 
     def __init__(self, ctx: BrowserContext) -> None:
         super().__init__()

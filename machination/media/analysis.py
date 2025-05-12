@@ -73,18 +73,11 @@ def extract_channels(frame: AudioFrame) -> np.ndarray[Any, Any]:
 
 def extract_tones(frame: AudioFrame | Sequence[AudioFrame], frequencies: list[float]) -> list[float]:
     """Return the amplitude of the given frequency in the given audio frame or frames."""
+    frame = merge_audio_frames(frame)
 
-    if isinstance(frame, AudioFrame):
-        frames: Sequence[AudioFrame] = [frame]
-    else:
-        frames = frame
-
-    sample_rate = frames[0].sample_rate
-    if any(f.sample_rate != sample_rate for f in frames):
-        raise ValueError
-
-    arr = np.concatenate([extract_channels(frame)[0] for frame in frames])
+    arr = extract_channels(frame)[0]
     samples = arr.shape[-1]
+    sample_rate = frame.sample_rate
     fft = np.fft.fft(arr)
 
     cmp_ffts = [
@@ -113,3 +106,30 @@ def has_tone(frame: AudioFrame | Sequence[AudioFrame], detect_freq: float, base_
     if abs(amp_detect - amp_base) / (amp_detect + amp_base) < TONE_DETECTION_DIFFERENCE:
         return None
     return amp_detect > amp_base
+
+
+def merge_audio_frames(frames: AudioFrame | Sequence[AudioFrame]) -> AudioFrame:
+    """Merge a list of frames into a single AudioFrame instance."""
+    if isinstance(frames, AudioFrame):
+        return frames
+
+    if len(frames) == 0:
+        raise ValueError
+
+    sample_rate = frames[0].sample_rate
+    a_format = frames[0].format
+    layout = frames[0].layout
+
+    for frame in frames[1:]:
+        if frame.format.name != frames[0].format.name or frame.sample_rate != frames[0].sample_rate:
+            raise ValueError
+
+    sample_rate = frames[0].sample_rate
+    if any(f.sample_rate != sample_rate for f in frames):
+        raise ValueError
+
+    arr = np.concatenate([extract_channels(frame) for frame in frames], axis=-1)
+
+    frame = AudioFrame.from_ndarray(arr, a_format.name, layout.name)
+    frame.sample_rate = sample_rate
+    return frame
