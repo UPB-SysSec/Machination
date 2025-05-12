@@ -22,7 +22,7 @@ async def run(*, headless: bool) -> None:
 
     test_case = MediaLingering("leave")
     async with async_playwright() as p:
-        c = await p.chromium.launch(headless=headless)
+        c = await p.chromium.launch(headless=headless, channel="chromium")
 
         conf_provider = MachConferenceProvider("http://localhost:8080/")
         conf = await conf_provider.new_conference(c)

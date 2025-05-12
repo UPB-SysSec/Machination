@@ -54,7 +54,7 @@ jobs:
       - name: Install dependencies
         run: |
           pip install hatch
-          hatch run playwright install chromium
+          hatch run playwright install chromium --no-shell
           hatch env create
           hatch env create hatch-test.py${{ matrix.python }}
       - name: Run tests

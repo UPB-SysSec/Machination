@@ -75,7 +75,9 @@ async def interactive(
             env["CHROME_LOG_FILE"] = "chrome_debug.log"
         args += ["--enable-logging", "--vmodule=*/webrtc/*=2,*/libjingle/*=2,*=-2"]
 
-        browser = await p.chromium.launch(headless=False, ignore_default_args=ignored_args, args=args, env=env)
+        browser = await p.chromium.launch(
+            headless=False, ignore_default_args=ignored_args, args=args, env=env, channel="chromium"
+        )
         ctx = await new_context(browser, name="interactive")
 
         if grant_permissions:
