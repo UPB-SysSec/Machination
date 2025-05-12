@@ -23,13 +23,13 @@ classifiers = [
 ]
 dependencies = [
   "aiohttp ~= 3.11.0",
-  "aioice ~= 0.9.0",
-  "aiortc @ git+ssh://git@github.com/UPB-SysSec/aiortc.git@9f3a2eaa8f542f5ffeb39dec37938587ff635ab4",
-  "av >= 9.0.0, < 13.0.0",
-  "playwright ~= 1.50.0",
+  "aioice ~= 0.10.0",
+  "aiortc @ git+ssh://git@github.com/UPB-SysSec/aiortc.git@76acacb6542ab046f3651ab899c48559d436f56b",
+  "av >= 14.0.0, < 15.0.0",
+  "playwright ~= 1.52.0",
   "numpy ~= 2.2.0",
-  "click ~= 8.1.8",
-  "Pillow ~=11.1.0",
+  "click ~= 8.2.0",
+  "Pillow ~= 11.2.0",
 ]
 
 [project.urls]

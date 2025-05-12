@@ -14,13 +14,10 @@ cd machination
 hatch run playwright install
 ```
 
-You may also need to install missing packages for `libopus`, `libvpx`, and `ffmpeg`:
+You may also need to install `ffmpeg`:
 ```
-# Debian
-apt install libopus-dev libvpx-dev
-
 # MacOS
-brew install pkg-config ffmpeg libopus libvpx
+brew install pkg-config ffmpeg
 ```
 
 ## Usage

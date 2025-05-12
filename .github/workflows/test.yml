@@ -19,8 +19,6 @@ jobs:
           python-version: 3.12
       - name: Install packages
         run: |
-          sudo apt-get update
-          sudo apt-get install libopus-dev libvpx-dev
           pip install hatch
       - name: Run ruff
         run: |
@@ -53,8 +51,6 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install packages
         run: |
-          sudo apt-get update
-          sudo apt-get install libopus-dev libvpx-dev
           pip install hatch
           hatch run playwright install chromium
       - name: Run tests
