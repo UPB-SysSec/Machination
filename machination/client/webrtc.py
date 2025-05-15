@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import logging
 from dataclasses import dataclass
@@ -174,6 +175,8 @@ class RTCPeerConnection:
 
         self._mach_id: str | None = None
 
+        self._ready_flag = asyncio.Event()
+
     @staticmethod
     async def new(page: Page, pc_handle: JSHandle, configuration: Any) -> RTCPeerConnection:
         """Create a new RTCPeerConnection for the given JSHandle.
@@ -183,30 +186,38 @@ class RTCPeerConnection:
         await self._populate_data()
         return self
 
+    def set_ready(self) -> None:
+        self._ready_flag.set()
+
     async def on_create_offer(self, options: RTCOfferOptions | None) -> RTCSessionDescription:
         """Called when the client attempts to generate a WebRTC offer."""
+        await self._ready_flag.wait()
         if self.offer_hook is not None:
             return await self.offer_hook(self, options)
         return await self.create_browser_offer(options)
 
     async def on_create_answer(self) -> RTCSessionDescription:
         """Called when the client attempts to generate a WebRTC answer."""
+        await self._ready_flag.wait()
         if self.answer_hook is not None:
             return await self.answer_hook(self)
         return await self.create_browser_answer()
 
     async def on_set_local_description(self, sdp: RTCSessionDescription) -> RTCSessionDescription:
         """Called when the client attempts to call setLocalDescription."""
+        await self._ready_flag.wait()
         if self.local_description_hook is not None:
             return await self.local_description_hook(self, sdp)
-        await self.set_local_description(sdp)
-        return sdp
+        msg = "Hook must be set"
+        raise ValueError(msg)
 
     async def on_set_remote_description(self, sdp: RTCSessionDescription) -> None:
         """Called when the client attempts to call setRemoteDescription."""
+        await self._ready_flag.wait()
         if self.remote_description_hook is not None:
             await self.remote_description_hook(self, sdp)
         else:
+            await self.set_client_remote_description(sdp)
             await self.set_remote_description(sdp)
 
     async def create_browser_offer(self, options: RTCOfferOptions | None = None) -> RTCSessionDescription:
@@ -274,16 +285,15 @@ class RTCPeerConnection:
 
         This ordinarily updates the browser's local description field.
         """
+        await self._ready_flag.wait()
         if self.ice_candidate_hook_browser is not None:
             await self.ice_candidate_hook_browser(self, candidate)
         else:
-            await self.add_ice_candidate_to_server(candidate)
-
-            # Update this.localDescription in the browser
-            await self.set_client_local_description(await self.get_local_description())
+            await self.add_ice_candidate_to_server(candidate, url)
 
     async def on_ice_candidate_from_server(self, candidate: RTCIceCandidate | None) -> None:
         """Called when the client attempts to add a new ICE candidate to the browser."""
+        await self._ready_flag.wait()
         if self.ice_candidate_hook_server is not None:
             await self.ice_candidate_hook_server(self, candidate)
         else:
@@ -316,6 +326,7 @@ class RTCPeerConnection:
 
     async def create_data_channel(self, label: str, options: RTCDataChannelOptions) -> None:
         """Called when the client calls createDataChannel."""
+        await self._ready_flag.wait()
         if self.data_channel_hook is not None:
             await self.data_channel_hook(label, options)
 
@@ -332,6 +343,7 @@ class RTCPeerConnection:
         """Called when the client calls addTrack on its RTCPeerConnection object.
 
         Note that this is not the only way tracks may be added to the connection. They can also appear as part of the remote description."""
+        await self._ready_flag.wait()
         if self.client_track_hook is not None:
             self.client_track_hook(track)
 

@@ -75,7 +75,7 @@ class RTCInterceptor:
     async def new(pc: RTCPeerConnection, track_registry: TrackRegistry) -> RTCInterceptor:
         """Create a new RTCInterceptor for the given peer connection and register it."""
         self = RTCInterceptor(pc, track_registry)
-        await self._register_hooks(pc)
+        self._register_hooks(pc)
 
         return self
 
@@ -85,9 +85,6 @@ class RTCInterceptor:
         self = await RTCInterceptor.new(pc, track_registry)
         await self.start_connection()
         return self
-
-    async def _start(self) -> None:
-        """Start transferring media between the coupled endpoints."""
 
     async def start_connection(self) -> None:
         """Prepare the connections to the browser and the server."""
@@ -128,7 +125,7 @@ class RTCInterceptor:
         await self._client_connection.close()
         await self._server_connection.close()
 
-    async def _register_hooks(self, _pc: RTCPeerConnection) -> None:
+    def _register_hooks(self, _pc: RTCPeerConnection) -> None:
         """Register the necessary hooks on the browser's connection instance."""
         self._browser_connection.ice_candidate_hook_browser = self._ice_candidate_hook_browser
         self._browser_connection.ice_candidate_hook_server = self._ice_candidate_hook_server
@@ -142,6 +139,7 @@ class RTCInterceptor:
         self._browser_connection.data_channel_hook = self._on_create_data_channel
 
         self._hooks_installed = True
+        self._browser_connection.set_ready()
 
     async def _ice_candidate_hook_browser(self, _pc: RTCPeerConnection, candidate: RTCIceCandidate | None) -> None:
         """Called when the browser reports a new IDE candidate to the client."""
