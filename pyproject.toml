@@ -18,6 +18,7 @@ classifiers = [
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: Implementation :: CPython",
   "Programming Language :: Python :: Implementation :: PyPy",
 ]
@@ -44,7 +45,7 @@ path = "machination/__about__.py"
 allow-direct-references = true
 
 [tool.hatch.envs.default]
-python = "3.12"
+python = "3.13"
 dependencies = [
   "coverage[toml]>=6.5",
   "pytest",
@@ -63,7 +64,7 @@ cov = [
 mach = [ "python -m machination.cli.mach {args}", ]
 
 [[tool.hatch.envs.all.matrix]]
-python = ["3.10", "3.11", "3.12"]
+python = ["3.10", "3.11", "3.12", "3.13"]
 
 [tool.ruff.lint.extend-per-file-ignores]
 "stubs/*" = ["TID252", "FBT001", "FBT002", "N802", "N803", "N804", "N815", "N818", "A002", "A003", "PYI001", "E501"]
