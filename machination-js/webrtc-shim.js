@@ -168,3 +168,43 @@ let __RTCRtpSender_set_parameters = RTCRtpSender.prototype.setParameters;
 RTCRtpSender.prototype.setParameters = async function (parameters) {
   console.log("Parameter change requested", this.getParameters(), parameters);
 };
+
+// { kind: [ c.mimeType for c in codecs ] for kind, codecs in aiortc.codecs.CODECS.items() }
+const __aiortc_codecs = {
+  audio: ["audio/opus", "audio/G722", "audio/PCMU", "audio/PCMA"],
+  video: [
+    "video/VP8",
+    "video/rtx",
+    "video/H264",
+    "video/rtx",
+    "video/H264",
+    "video/rtx",
+  ],
+};
+
+// { kind: [ ext.uri for ext in headerExtensions ] for kind, headerExtensions in aiortc.codecs.HEADER_EXTENSIONS.items() }
+const __aiortc_headerExtensions = {
+  audio: [
+    "urn:ietf:params:rtp-hdrext:sdes:mid",
+    "urn:ietf:params:rtp-hdrext:ssrc-audio-level",
+  ],
+  video: [
+    "urn:ietf:params:rtp-hdrext:sdes:mid",
+    "http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time",
+  ],
+};
+
+let __RTCRtpReceiver_get_capabilities = RTCRtpSender.getCapabilities;
+
+RTCRtpReceiver.getCapabilities = function (kind) {
+  const browserCapabilities = __RTCRtpReceiver_get_capabilities(kind);
+
+  return {
+    codecs: browserCapabilities.codecs.filter(
+      (i) => i.mimeType in __aiortc_codecs
+    ),
+    headerExtensions: browserCapabilities.headerExtensions.filter(
+      (i) => i.uri in __aiortc_headerExtensions
+    ),
+  };
+};
