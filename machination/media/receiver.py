@@ -31,8 +31,10 @@ class BufferedMediaBlackhole:
 
         self._track = track
         self._buffer: deque[BufferItem] = deque(maxlen=buffer_length)
-        self._first_frame_event = asyncio.Event()
         self._task: asyncio.Future[None] | None = None
+
+        self._total_frames = 0
+        self._first_frame_event = asyncio.Event()
 
     async def _consume(self) -> None:
         while True:
@@ -40,6 +42,8 @@ class BufferedMediaBlackhole:
                 frame = await self._track.recv()
                 now = time.time()
                 self._buffer.append(BufferItem(now, frame))
+
+                self._total_frames += 1
                 self._first_frame_event.set()
             except MediaStreamError:
                 return
