@@ -226,8 +226,8 @@ class RTCPeerConnection:
         if options is not None:
             options_dict = dataclasses.asdict(options)
 
-        offer_json = await self._page.evaluate(
-            "([pc, options]) => pc.__machination_create_browser_offer(options)", [self._pc_handle, options_dict]
+        offer_json = await self._pc_handle.evaluate(
+            "(pc, options) => pc.__machination_create_browser_offer(options)", options_dict
         )
         return RTCSessionDescription(**offer_json)
 
@@ -239,17 +239,15 @@ class RTCPeerConnection:
     async def set_local_description(self, sdp: RTCSessionDescription) -> None:
         """Set the local description in the browser."""
         logger.info("Setting local description: %s", self._mach_id)
-        await self._page.evaluate(
-            "([pc, data]) => pc.__machination_set_local_description(data)",
-            [self._pc_handle, dataclasses.asdict(sdp)],
+        await self._pc_handle.evaluate(
+            "(pc, sdp) => pc.__machination_set_local_description(sdp)", dataclasses.asdict(sdp)
         )
 
     async def set_remote_description(self, sdp: RTCSessionDescription) -> None:
         """Set the remote description in the browser."""
         logger.info("Setting remote description: %s", self._mach_id)
-        await self._page.evaluate(
-            "([pc, data]) => pc.__machination_set_remote_description(data)",
-            [self._pc_handle, dataclasses.asdict(sdp)],
+        await self._pc_handle.evaluate(
+            "(pc, sdp) => pc.__machination_set_remote_description(sdp)", dataclasses.asdict(sdp)
         )
 
     async def get_local_description(self) -> RTCSessionDescription:
@@ -268,16 +266,14 @@ class RTCPeerConnection:
 
     async def set_client_local_description(self, sdp: RTCSessionDescription) -> None:
         """Set the value of the localDescription field that is exposed to the client running in the browser."""
-        await self._page.evaluate(
-            "([pc, data]) => pc.__machination_set_client_local_description(data)",
-            [self._pc_handle, dataclasses.asdict(sdp)],
+        await self._pc_handle.evaluate(
+            "(pc, sdp) => pc.__machination_set_client_local_description(sdp)", dataclasses.asdict(sdp)
         )
 
     async def set_client_remote_description(self, sdp: RTCSessionDescription) -> None:
         """Set the value of the remoteDescription field that is exposed to the client running in the browser."""
-        await self._page.evaluate(
-            "([pc, data]) => pc.__machination_set_client_remote_description(data)",
-            [self._pc_handle, dataclasses.asdict(sdp)],
+        await self._pc_handle.evaluate(
+            "(pc, sdp) => pc.__machination_set_client_remote_description(sdp)", dataclasses.asdict(sdp)
         )
 
     async def on_ice_candidate_from_browser(self, candidate: RTCIceCandidate | None) -> None:
@@ -304,24 +300,22 @@ class RTCPeerConnection:
         # IMPORTANT: this updates the browser's RTCPeerConnection.localDescription field
         if candidate is not None:
             browser_candidate = RTCBrowserIceCandidate.from_ice_candidate(candidate)
-            data = dataclasses.asdict(browser_candidate)
+            candidate_dict = dataclasses.asdict(browser_candidate)
         else:
-            data = None
-        await self._page.evaluate(
-            "([pc, candidate]) => pc.__machination_add_ice_candidate(candidate)",
-            [self._pc_handle, data],
+            candidate_dict = None
+        await self._pc_handle.evaluate(
+            "(pc, candidate) => pc.__machination_add_ice_candidate(candidate)", candidate_dict
         )
 
     async def add_ice_candidate_to_server(self, candidate: RTCIceCandidate | None) -> None:
         """Inject an ICE candidate as if the browser reported it to the client."""
         if candidate is not None:
             browser_candidate = RTCBrowserIceCandidate.from_ice_candidate(candidate)
-            data = dataclasses.asdict(browser_candidate)
+            candidate_dict = dataclasses.asdict(browser_candidate)
         else:
-            data = None
-        await self._page.evaluate(
-            "([pc, candidate]) => pc.__machination_client_on_icecandidate(candidate)",
-            [self._pc_handle, data],
+            candidate_dict = None
+        await self._pc_handle.evaluate(
+            "(pc, candidate) => pc.__machination_client_on_icecandidate(candidate)", candidate_dict
         )
 
     async def create_data_channel(self, label: str, options: RTCDataChannelOptions) -> None:
