@@ -56,6 +56,8 @@ class RTCBrowserConfiguration:
             data_copy["iceServers"] = [RTCIceServer(**iceServer) for iceServer in data_copy["iceServers"]]
         if "sdpSemantics" in data_copy:
             del data_copy["sdpSemantics"]
+        if "reconnectTimer" in data_copy:
+            del data_copy["reconnectTimer"]
         return RTCBrowserConfiguration(**data_copy)
 
     def to_aiortc_configuration(self) -> RTCConfiguration:
