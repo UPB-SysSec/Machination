@@ -98,6 +98,10 @@ class RTCInterceptor:
         self._server_connection = aiortc.RTCPeerConnection(configuration)
         self._client_connection = aiortc.RTCPeerConnection()
 
+        # Use new SDP format for data channels
+        self._server_connection._sctpLegacySdp = False  # type: ignore[attr-defined] # noqa: SLF001
+        self._client_connection._sctpLegacySdp = False  # type: ignore[attr-defined] # noqa: SLF001
+
         if not self._hooks_installed:
             raise ValueError
 
