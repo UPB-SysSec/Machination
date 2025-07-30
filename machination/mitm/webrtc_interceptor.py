@@ -10,6 +10,7 @@ from aiortc.rtcconfiguration import RTCConfiguration, RTCIceServer
 
 from machination.media.receiver import BufferedMediaBlackhole, TrackRegistry
 from machination.media.tracks import make_placeholder_loop
+from machination.mitm.fast_ice import fast_ice
 from machination.mitm.sdp import check_description_consistency, sdp_parse
 from machination.mitm.streams import SdpModification, TrackProvider, ensure_tracks
 
@@ -326,7 +327,8 @@ class RTCInterceptor:
             raise ValueError
         check_description_consistency(server_sdp, client_sdp)
 
-        await self._client_connection.setLocalDescription(client_sdp)
+        async with fast_ice():
+            await self._client_connection.setLocalDescription(client_sdp)
         check_description_consistency(client_sdp, self._client_connection.localDescription)
 
         logger.debug("Setting remote description in browser: %s", self._client_connection.localDescription.sdp)
