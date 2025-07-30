@@ -208,3 +208,14 @@ RTCRtpReceiver.getCapabilities = function (kind) {
     ),
   };
 };
+
+HTMLMediaElement.prototype.setSinkId = function (sinkId) {
+  return new Promise((resolve) => {
+    resolve(undefined);
+  });
+};
+AudioContext.prototype.setSinkId = function (sinkId) {
+  return new Promise((resolve) => {
+    resolve(undefined);
+  });
+};
