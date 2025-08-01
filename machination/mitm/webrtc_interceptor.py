@@ -146,7 +146,9 @@ class RTCInterceptor:
         self._hooks_installed = True
         self._browser_connection.set_ready()
 
-    async def _ice_candidate_hook_browser(self, _pc: RTCPeerConnection, candidate: RTCIceCandidate | None) -> None:
+    async def _ice_candidate_hook_browser(
+        self, _pc: RTCPeerConnection, candidate: RTCIceCandidate | None, _url: str | None
+    ) -> None:
         """Called when the browser reports a new IDE candidate to the client."""
         # Needs to ignore the ice candidate in the client. Instead place it in the "client connection".
         if candidate is not None:

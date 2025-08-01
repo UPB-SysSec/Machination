@@ -70,33 +70,36 @@ class RTCBrowserIceCandidate:
     sdpMid: str | None  # noqa: N815
     sdpMLineIndex: int | None  # noqa: N815
     usernameFragment: str | None  # noqa: N815
+    url: str | None = None
 
     def to_ice_candidate(self) -> RTCIceCandidate:
         """Convert an ICE candidate from an SDP dict to aiortc's representation."""
-        candidate = candidate_from_aioice(Candidate.from_sdp(self.candidate))
+        candidate_str = self.candidate.removeprefix("candidate:")
+        candidate = candidate_from_aioice(Candidate.from_sdp(candidate_str))
         candidate.sdpMid = self.sdpMid
         candidate.sdpMLineIndex = self.sdpMLineIndex
 
         return candidate
 
     @staticmethod
-    def from_ice_candidate(candidate: RTCIceCandidate) -> RTCBrowserIceCandidate:
+    def from_ice_candidate(candidate: RTCIceCandidate, url: str | None = None) -> RTCBrowserIceCandidate:
         """Convert an ICE candidate from aiortc's representation to an SDP dict."""
         return RTCBrowserIceCandidate(
-            candidate=candidate_to_aioice(candidate).to_sdp(),
+            candidate="candidate:" + candidate_to_aioice(candidate).to_sdp(),
             sdpMid=candidate.sdpMid,
             sdpMLineIndex=candidate.sdpMLineIndex,
             usernameFragment=None,
+            url=url,
         )
 
     @staticmethod
     def from_ice_candidate_maybe(
-        candidate: RTCIceCandidate | None,
+        candidate: RTCIceCandidate | None, url: str | None = None
     ) -> RTCBrowserIceCandidate | None:
         """Convert an ICE candidate from aiortc's representation to an SDP dict."""
         if candidate is None:
             return None
-        return RTCBrowserIceCandidate.from_ice_candidate(candidate)
+        return RTCBrowserIceCandidate.from_ice_candidate(candidate, url)
 
 
 @dataclass
@@ -149,7 +152,7 @@ class RTCPeerConnection:
         self.configuration: RTCBrowserConfiguration = configuration or RTCBrowserConfiguration(iceServers=[])
 
         self.ice_candidate_hook_browser: (
-            Callable[[RTCPeerConnection, RTCIceCandidate | None], Awaitable[None]] | None
+            Callable[[RTCPeerConnection, RTCIceCandidate | None, str | None], Awaitable[None]] | None
         ) = None
         self.ice_candidate_hook_server: (
             Callable[[RTCPeerConnection, RTCIceCandidate | None], Awaitable[None]] | None
@@ -290,14 +293,24 @@ class RTCPeerConnection:
             "(pc, sdp) => pc.__machination_set_client_remote_description(sdp)", dataclasses.asdict(sdp)
         )
 
-    async def on_ice_candidate_from_browser(self, candidate: RTCIceCandidate | None) -> None:
+    async def on_ice_gathering_state_change(self, state: str) -> None:
+        if self.ice_candidate_hook_browser is None:
+            logger.warning("Got state change event: %s", state)
+            await self.set_client_ice_gathering_state(state)
+
+    async def set_client_ice_gathering_state(self, state: str) -> None:
+        """Set the value of the icegatheringstate field that is exposed to the client running in the browser."""
+        await self._pc_handle.evaluate("(pc, state) => pc.__machination_set_client_icegatheringstate(state)", state)
+        await self._pc_handle.evaluate("(pc) => pc.__machination_client_on_icegatheringstatechange()")
+
+    async def on_ice_candidate_from_browser(self, candidate: RTCIceCandidate | None, url: str | None = None) -> None:
         """Called when the browser reports a new IDE candidate to the client.
 
         This ordinarily updates the browser's local description field.
         """
         await self._ready_flag.wait()
         if self.ice_candidate_hook_browser is not None:
-            await self.ice_candidate_hook_browser(self, candidate)
+            await self.ice_candidate_hook_browser(self, candidate, url)
         else:
             await self.add_ice_candidate_to_server(candidate, url)
 
@@ -321,10 +334,10 @@ class RTCPeerConnection:
             "(pc, candidate) => pc.__machination_add_ice_candidate(candidate)", candidate_dict
         )
 
-    async def add_ice_candidate_to_server(self, candidate: RTCIceCandidate | None) -> None:
+    async def add_ice_candidate_to_server(self, candidate: RTCIceCandidate | None, url: str | None) -> None:
         """Inject an ICE candidate as if the browser reported it to the client."""
         if candidate is not None:
-            browser_candidate = RTCBrowserIceCandidate.from_ice_candidate(candidate)
+            browser_candidate = RTCBrowserIceCandidate.from_ice_candidate(candidate, url)
             candidate_dict = dataclasses.asdict(browser_candidate)
         else:
             candidate_dict = None
@@ -456,8 +469,20 @@ class WebRTCContext(BindingProvider, AsyncIOEventEmitter):
     ) -> None:
         """Called when the browser reports a new ICE candidate to the client's RTCPeerConnection."""
         pc = await pc_registry.get(pc_id)
-        candidate = RTCBrowserIceCandidate(**candidate_dict).to_ice_candidate() if candidate_dict is not None else None
-        await pc.on_ice_candidate_from_browser(candidate)
+        if candidate_dict is not None:
+            candidate_browser = RTCBrowserIceCandidate(**candidate_dict)
+            candidate = candidate_browser.to_ice_candidate()
+            await pc.on_ice_candidate_from_browser(candidate, candidate_browser.url)
+        else:
+            await pc.on_ice_candidate_from_browser(None)
+
+    @Binding
+    async def _machination_webrtc_on_icegatheringstatechange(
+        self, _ctx: BindingContext, pc_id: str, ice_gathering_state: str
+    ) -> None:
+        """Called when the browser reports a new ICE candidate to the client's RTCPeerConnection."""
+        pc = await pc_registry.get(pc_id)
+        await pc.on_ice_gathering_state_change(ice_gathering_state)
 
     @Binding
     async def _machination_webrtc_add_ice_candidate(

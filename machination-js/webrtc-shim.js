@@ -5,11 +5,16 @@ RTCPeerConnection = class RTCPeerConnection extends __RTCPeerConnection {
     __machination_log(...args);
     super();
     super.addEventListener("icecandidate", this.__machination_on_icecandidate);
+    super.addEventListener(
+      "icegatheringstatechange",
+      this.__machination_on_icegatheringstatechange
+    );
 
     // Machination state handling
     this.__machination_id = window.crypto.randomUUID();
     this.__machination_local_description = null;
     this.__machination_remote_description = null;
+    this.__machination_icegatheringstate = "new";
 
     super.addEventListener("signalingstatechange", function (ev) {
       __machination_log("signalingstatechange " + this.signalingState);
@@ -24,6 +29,10 @@ RTCPeerConnection = class RTCPeerConnection extends __RTCPeerConnection {
 
   get remoteDescription() {
     return this.__machination_remote_description;
+  }
+
+  get iceGatheringState() {
+    return this.__machination_icegatheringstate;
   }
 
   addTrack(track, ...args) {
@@ -75,6 +84,13 @@ RTCPeerConnection = class RTCPeerConnection extends __RTCPeerConnection {
     );
   }
 
+  addTransceiver(trackOrKind, ...args) {
+    if (args.length >= 1 && typeof args[0].sendEncodings !== "undefined") {
+      args[0].sendEncodings = args[0].sendEncodings.slice(0, 1);
+    }
+    return super.addTransceiver(trackOrKind, ...args);
+  }
+
   createDataChannel(...args) {
     if (args.length >= 2 && args[1].negotiated == true) {
       __machination_log(
@@ -117,6 +133,11 @@ RTCPeerConnection = class RTCPeerConnection extends __RTCPeerConnection {
     this.__machination_remote_description = new RTCSessionDescription(dsc);
   }
 
+  __machination_set_client_icegatheringstate(state) {
+    // synchronous call
+    this.__machination_icegatheringstate = state;
+  }
+
   __machination_get_local_description() {
     // synchronous return
     return super.localDescription;
@@ -142,21 +163,43 @@ RTCPeerConnection = class RTCPeerConnection extends __RTCPeerConnection {
 
   __machination_on_icecandidate(event) {
     if (typeof event.__machination_seen === "undefined") {
-      __machination_webrtc_on_icecandidate(
-        this.__machination_id,
-        event.candidate
-      );
+      let candidate = null;
+      if (event.candidate !== null) {
+        candidate = event.candidate.toJSON();
+        candidate.url = event.candidate.url;
+      }
+      __machination_webrtc_on_icecandidate(this.__machination_id, candidate);
       event.stopImmediatePropagation();
     }
   }
-  __machination_client_on_icecandidate(candidate) {
-    __machination_log(candidate);
-    if (candidate !== null) {
-      candidate = new RTCIceCandidate(candidate);
+  __machination_client_on_icecandidate(candidate_dict) {
+    let candidate = null;
+    if (candidate_dict !== null) {
+      candidate = new RTCIceCandidate(candidate_dict);
+      // "url" parameter ignored in constructor, define it here.
+      Object.defineProperty(candidate, "url", {
+        value: candidate_dict.url,
+      });
     }
     var event = new RTCPeerConnectionIceEvent("icecandidate", {
       candidate: candidate,
     });
+    event.__machination_seen = true;
+
+    this.dispatchEvent(event);
+  }
+
+  __machination_on_icegatheringstatechange(event) {
+    if (typeof event.__machination_seen === "undefined") {
+      __machination_webrtc_on_icegatheringstatechange(
+        this.__machination_id,
+        super.iceGatheringState
+      );
+      event.stopImmediatePropagation();
+    }
+  }
+  __machination_client_on_icegatheringstatechange() {
+    var event = new Event("icegatheringstatechange");
     event.__machination_seen = true;
 
     this.dispatchEvent(event);
