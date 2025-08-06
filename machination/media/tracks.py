@@ -78,6 +78,12 @@ class ColorVideoStreamTrack(VideoStreamTrack):
     async def recv(self) -> VideoFrame:
         pts, time_base = await self.next_timestamp()
 
+        data_rgb = np.zeros((self.height, self.width, 3), np.uint8)
+
+        x = np.sin(time.time()) / 2 + 0.5
+        data_rgb[:, :] = (255 * x, 255 * (1 - x), 0)
+        self.frame = VideoFrame.from_ndarray(data_rgb, format="rgb24")
+
         frame = self.frame
         frame.pts = pts
         frame.time_base = time_base
