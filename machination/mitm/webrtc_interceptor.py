@@ -93,10 +93,10 @@ class RTCInterceptor:
         logger.info("Browser configuration:")
         logger.info(self._browser_connection.configuration)
 
-        configuration = self._browser_connection.configuration.to_aiortc_configuration()
-        configuration = RTCConfiguration([])  # Omit ICE servers to force direct server connection.
+        self._server_configuration = self._browser_connection.configuration.to_aiortc_configuration()
+        logger.info("Server connection config: %s", self._server_configuration)
 
-        self._server_connection = aiortc.RTCPeerConnection(configuration)
+        self._server_connection = aiortc.RTCPeerConnection(self._server_configuration)
         self._client_connection = aiortc.RTCPeerConnection()
 
         # Use new SDP format for data channels
