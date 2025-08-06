@@ -345,7 +345,7 @@ class RTCPeerConnection:
             "(pc, candidate) => pc.__machination_client_on_icecandidate(candidate)", candidate_dict
         )
 
-    async def create_data_channel(self, label: str, options: RTCDataChannelOptions) -> None:
+    async def on_create_data_channel(self, label: str, options: RTCDataChannelOptions) -> None:
         """Called when the client calls createDataChannel."""
         await self._ready_flag.wait()
         if self.data_channel_hook is not None:
@@ -501,7 +501,7 @@ class WebRTCContext(BindingProvider, AsyncIOEventEmitter):
         pc = await pc_registry.get(pc_id)
         options = RTCDataChannelOptions(**maybe_none(options_dict))
 
-        await pc.create_data_channel(label, options)
+        await pc.on_create_data_channel(label, options)
 
     @Binding
     async def _machination_webrtc_close(self, _ctx: BindingContext, pc_id: str) -> None:
