@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import shutil
 from typing import TYPE_CHECKING, Iterable
 
 import click
@@ -76,7 +77,12 @@ async def interactive(
         args += ["--enable-logging", "--vmodule=*/webrtc/*=2,*/libjingle/*=2,*=-2"]
 
         browser = await p.chromium.launch(
-            headless=False, ignore_default_args=ignored_args, args=args, env=env, channel="chromium"
+            headless=False,
+            ignore_default_args=ignored_args,
+            args=args,
+            env=env,
+            channel="chromium",
+            executable_path=shutil.which("chromium"),
         )
         ctx = await new_context(browser, name="interactive")
 
