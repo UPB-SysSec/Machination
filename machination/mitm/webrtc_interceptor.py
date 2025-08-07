@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -294,16 +293,14 @@ class RTCInterceptor:
         if self._browser_local_description is None:
             raise ValueError
 
-        async def server_local_description() -> None:
-            await self._server_connection.setLocalDescription(sdp)
-            check_description_consistency(sdp, self._server_connection.localDescription)
-
-            await self._browser_connection.set_client_local_description(self._server_connection.localDescription)
-
         # Only apply the local description if it is an offer. When this is an answer, we already applied it locally in
         # the answer hook.
         if sdp.type == "offer" or implicit_local_description:
-            await asyncio.create_task(server_local_description())
+            async with fast_ice(2):
+                await self._server_connection.setLocalDescription(sdp)
+            check_description_consistency(sdp, self._server_connection.localDescription)
+
+            await self._browser_connection.set_client_local_description(self._server_connection.localDescription)
 
         await self._browser_connection.set_local_description(self._browser_local_description)
 
