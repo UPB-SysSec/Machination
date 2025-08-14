@@ -108,9 +108,6 @@ class RTCInterceptor:
         self._client_connection.on("track", self._on_client_track)
         self._server_connection.on("track", self._on_server_track)
 
-        self._client_connection.on("icecandidate", self._on_mach_client_ice_candidate)
-        self._server_connection.on("icecandidate", self._on_mach_server_ice_candidate)
-
         self._server_connection.on("icegatheringstatechange", self._on_server_ice_gathering)
         self._client_connection.on("icegatheringstatechange", self._on_client_ice_gathering)
 
@@ -162,16 +159,6 @@ class RTCInterceptor:
         # Update this.localDescription in the browser
         if self._server_connection.localDescription is not None:
             await self._browser_connection.set_client_local_description(self._server_connection.localDescription)
-
-    async def _on_mach_client_ice_candidate(self, candidate: RTCIceCandidate) -> None:
-        """Called when aiortc yields a new ICE candidate for the client connection."""
-        # This will never fire (aiortc is a half trickle)
-        await self._browser_connection.add_ice_candidate_to_server(candidate)
-
-    async def _on_mach_server_ice_candidate(self, candidate: RTCIceCandidate) -> None:
-        """Called when aiortc yields a new ICE candidate for the server connection."""
-        # This will never fire (aiortc is a half trickle)
-        await self._browser_connection.add_ice_candidate_to_browser(candidate)
 
     async def _on_server_ice_gathering(self) -> None:
         """Called when aiortc changes the ICE gathering state for the server connection."""
