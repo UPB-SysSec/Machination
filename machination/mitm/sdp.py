@@ -4,7 +4,7 @@ import logging
 import uuid
 from typing import TYPE_CHECKING, Sequence, TypeVar
 
-from aiortc.codecs import is_rtx
+from aiortc.codecs import CODECS, is_rtx
 from aiortc.sdp import MediaDescription, SessionDescription
 
 if TYPE_CHECKING:
@@ -106,6 +106,8 @@ def media_info(sdp: SessionDescription) -> str:
 def check_sdp_consistency(left: SessionDescription | str, right: SessionDescription | str) -> None:
     """Check whether the media in the given SDP descriptions are consistent."""
 
+    supported_codecs = [c.mimeType for cs in CODECS.values() for c in cs]
+
     T = TypeVar("T", bound=int | str | Sequence[int | str | None] | None)
 
     def fail_neq(msg: str, a: T, b: T, extra_info: str | None = None, *, warn_only: bool = False) -> None:
@@ -141,8 +143,26 @@ def check_sdp_consistency(left: SessionDescription | str, right: SessionDescript
         fail_neq("Inconsistent msid (strict)", m_l.msid, m_r.msid, warn_only=True)
 
         codecs_l = {c.payloadType: c for c in m_l.rtp.codecs}
-        codecs_r = {c.payloadType: c for c in m_l.rtp.codecs}
-        fail_neq("payload types sanity check", list(codecs_l.keys()), list(codecs_r.keys()))
+        codecs_r = {c.payloadType: c for c in m_r.rtp.codecs}
+        if m_l.kind != "application":
+            if len(codecs_l) == 0:
+                msg = "Need at least one media codec"
+                raise ValueError(msg)
+            if len(codecs_r) == 0:
+                msg = "Need at least one media codec"
+                raise ValueError(msg)
+
+            codecs_common = set(codecs_l.keys()).intersection(codecs_r.keys())
+            if len(codecs_common) == 0:
+                msg = "No common codecs"
+                raise ValueError(msg)
+            for c in codecs_common:
+                fail_neq("Inconsistent codec", codecs_l[c].mimeType, codecs_r[c].mimeType)
+
+        for codec in codecs_r.values():
+            if codec.mimeType not in supported_codecs:
+                msg = f"offered unsupported codec: {codec.mimeType}"
+                raise ValueError(msg)
 
         fail_neq("payload rtx sanity check", any(map(is_rtx, m_l.rtp.codecs)), any(map(is_rtx, m_r.rtp.codecs)))
 
