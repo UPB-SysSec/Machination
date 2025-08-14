@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import aiortc
 from aiortc import RTCSessionDescription
-from aiortc.rtcconfiguration import RTCConfiguration, RTCIceServer
+from aiortc.rtcicetransport import RTCIceCandidate, RTCIceGatherer
 
 from machination.media.receiver import BufferedMediaBlackhole, TrackRegistry
 from machination.media.tracks import make_placeholder_loop
@@ -15,8 +15,8 @@ from machination.mitm.streams import SdpModification, TrackProvider, ensure_trac
 
 if TYPE_CHECKING:
     from aiortc.mediastreams import MediaStreamTrack
+    from aiortc.rtcconfiguration import RTCIceServer
     from aiortc.rtcdatachannel import RTCDataChannel
-    from aiortc.rtcicetransport import RTCIceCandidate
     from aiortc.sdp import MediaDescription, SessionDescription
 
     from machination.client.webrtc import RTCDataChannelOptions, RTCOfferOptions, RTCPeerConnection
@@ -46,6 +46,26 @@ logging.getLogger("aiortc.rtcdtlstransport").setLevel(logging.DEBUG)
 def placeholder_track_provider(media: MediaDescription) -> MediaStreamTrack:
     """Create a placeholder media stream of the appropriate kind."""
     return make_placeholder_loop(media.kind)
+
+
+def extract_stun_turn_servers(servers: list[RTCIceServer] | None) -> tuple[str | None, str | None]:
+    """Extract the STUN and TURN server that aiortc considers for the given list of RTCIceServers."""
+    stun_server = None
+    turn_server = None
+    if servers is None:
+        servers = RTCIceGatherer.getDefaultIceServers()
+
+    for server in servers:
+        urls = server.urls
+
+        if isinstance(urls, str):
+            urls = [urls]
+        if stun_server is None:
+            stun_server = next((url for url in urls if url.startswith("stun")), None)
+        if turn_server is None:
+            turn_server = next((url for url in urls if url.startswith("turn")), None)
+
+    return (stun_server, turn_server)
 
 
 class RTCInterceptor:
@@ -290,6 +310,44 @@ class RTCInterceptor:
             await self._browser_connection.set_client_local_description(self._server_connection.localDescription)
 
         await self._browser_connection.set_local_description(self._browser_local_description)
+
+        await self._browser_connection.set_client_ice_gathering_state("gathering")
+        stun_server, turn_server = extract_stun_turn_servers(self._server_configuration.iceServers)
+
+        for transciever in self._server_connection.getTransceivers():
+            ice_transport = transciever.sender.transport.transport
+            candidates = ice_transport.iceGatherer.getLocalCandidates()
+
+            for c in candidates:
+                mid = transciever.mid
+                mline = transciever._get_mline_index()  # type: ignore[attr-defined] # noqa: SLF001
+                c_copy = RTCIceCandidate(
+                    component=c.component,
+                    foundation=c.foundation,
+                    ip=c.ip,
+                    port=c.port,
+                    priority=c.priority,
+                    protocol=c.protocol,
+                    type=c.type,
+                    relatedAddress=c.relatedAddress,
+                    relatedPort=c.relatedPort,
+                    sdpMid=mid,
+                    sdpMLineIndex=mline,
+                    tcpType=c.tcpType,
+                )
+                if c_copy.type == "host":
+                    url = None
+                elif c_copy.type == "srflx":
+                    url = stun_server
+                elif c_copy.type == "relay":
+                    url = turn_server
+                else:
+                    msg = f"Unsupported candidate type: {c_copy.type}"
+                    raise ValueError(msg)
+                await self._browser_connection.add_ice_candidate_to_server(c_copy, url)
+
+        await self._browser_connection.add_ice_candidate_to_server(None, None)
+        await self._browser_connection.set_client_ice_gathering_state("complete")
 
         return sdp  # self._server_connection.localDescription
 
