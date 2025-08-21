@@ -10,6 +10,7 @@ from aiortc.rtcicetransport import RTCIceCandidate, RTCIceGatherer
 from machination.media.receiver import BufferedMediaBlackhole, TrackRegistry
 from machination.media.tracks import make_placeholder_loop
 from machination.mitm.fast_ice import fast_ice
+from machination.mitm.fast_turn import fast_turn
 from machination.mitm.sdp import check_description_consistency, sdp_parse
 from machination.mitm.streams import SdpModification, TrackProvider, ensure_tracks
 
@@ -359,7 +360,8 @@ class RTCInterceptor:
         logger.debug("Current local description of our server connection: %s", self._server_connection.localDescription)
         logger.debug("Should be updated to match the following %s: %s", server_sdp.type, server_sdp.sdp)
 
-        await self._server_connection.setRemoteDescription(server_sdp)
+        async with fast_turn():
+            await self._server_connection.setRemoteDescription(server_sdp)
 
         if server_sdp.type == "offer":
             await self.ensure_tracks(self._client_connection, sdp_parse(server_sdp))
