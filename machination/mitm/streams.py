@@ -140,11 +140,11 @@ def replace_track_with_msid(t: RTCRtpTransceiver, track: MediaStreamTrack | None
         set_stream_id(t.sender, msid_id)
 
 
-def remove_sending_track(transceiver: RTCRtpTransceiver) -> None:
+def remove_sending_track(transceiver: RTCRtpTransceiver, track_id: str | None = None) -> None:
     """Remove the given transciever's sending track, keeping the msid intact."""
-    track_id = transceiver.sender._track_id  # type: ignore[attr-defined] # noqa: SLF001
+    orig_track_id = get_track_id(transceiver.sender)
     transceiver.sender.replaceTrack(None)
-    transceiver.sender._track_id = track_id  # type: ignore[attr-defined] # noqa: SLF001
+    set_track_id(transceiver.sender, track_id if track_id is not None else orig_track_id)
 
 
 def ensure_sctp_transport(pc: RTCPeerConnection) -> None:
@@ -205,7 +205,7 @@ def ensure_transceiver_match(
         logging.info('Replacing transciever sending track: %s, %s, "%s"', transceiver, track, media.msid)
         replace_track_with_msid(transceiver, track, media.msid)
     if not should_send and current_track:
-        remove_sending_track(transceiver)
+        remove_sending_track(transceiver, track_id=msid_appdata)
     transceiver.direction = media.direction or "sendrecv"
 
 
