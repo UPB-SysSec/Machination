@@ -41,12 +41,20 @@ class MachinationClientContext(WebRTCContext, MediaContext):
 
 
 async def new_context(
-    browser: Browser, name: str, *, debug: bool = True, no_viewport: bool = False, ignore_https_errors: bool = False
+    browser: Browser,
+    name: str,
+    *,
+    debug: bool = True,
+    no_viewport: bool = False,
+    ignore_https_errors: bool = False,
+    storage_state: str | None = None,
 ) -> MachinationClientContext:
     """Create a new context with all machination hooks.
 
     In debug mode, this additionally opens a webrtc-internals tab, and disables the fixed viewport size."""
-    ctx = await browser.new_context(ignore_https_errors=ignore_https_errors, no_viewport=no_viewport)
+    ctx = await browser.new_context(
+        ignore_https_errors=ignore_https_errors, no_viewport=no_viewport, storage_state=storage_state
+    )
     mcc = await MachinationClientContext.register_on(ctx, name)
 
     if debug:

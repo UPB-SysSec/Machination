@@ -54,9 +54,19 @@ class ShortcutsLevel:
     help="Attempt to apply shortcuts for interactive usage, such as autofilling user name fields.",
     count=True,
 )
+@click.option(
+    "--state-file",
+    help="Use the given file to load and store cookies and local storage.",
+)
 @run_async
 async def interactive(
-    *, enable_audio: bool, grant_permissions: bool, intercept_webrtc: bool, urls: Iterable[str], attempt_shortcuts: int
+    *,
+    enable_audio: bool,
+    grant_permissions: bool,
+    intercept_webrtc: bool,
+    urls: Iterable[str],
+    attempt_shortcuts: int,
+    state_file: str,
 ) -> None:
     """Start an interactive browser with debug tools.
 
@@ -84,7 +94,7 @@ async def interactive(
             channel="chromium",
             executable_path=shutil.which("chromium"),
         )
-        ctx = await new_context(browser, name="interactive")
+        ctx = await new_context(browser, name="interactive", storage_state=state_file)
 
         if grant_permissions:
             await ctx.context.grant_permissions(["microphone", "camera"])
@@ -109,6 +119,9 @@ async def interactive(
 
         # Wait until all tabs are closed
         await wait_for_close(ctx.context)
+
+        # Save storage state into the file.
+        await ctx.context.storage_state(path=state_file)
 
 
 async def run_shortcuts(page: Page, level: int) -> None:
