@@ -1,3 +1,6 @@
+let __machination_console_log = console.log;
+let __machination_console_trace = console.trace;
+
 let __RTCPeerConnection = RTCPeerConnection;
 
 RTCPeerConnection = class RTCPeerConnection extends __RTCPeerConnection {
@@ -209,7 +212,11 @@ RTCPeerConnection = class RTCPeerConnection extends __RTCPeerConnection {
 let __RTCRtpSender_set_parameters = RTCRtpSender.prototype.setParameters;
 
 RTCRtpSender.prototype.setParameters = async function (parameters) {
-  console.log("Parameter change requested", this.getParameters(), parameters);
+  __machination_console_log(
+    "Parameter change requested",
+    this.getParameters(),
+    parameters
+  );
 };
 
 // { kind: [ c.mimeType for c in codecs ] for kind, codecs in aiortc.codecs.CODECS.items() }
