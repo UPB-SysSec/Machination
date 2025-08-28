@@ -25,7 +25,7 @@ classifiers = [
 dependencies = [
   "aiohttp ~= 3.12.0",
   "aioice ~= 0.10.0",
-  "aiortc @ git+ssh://git@github.com/UPB-SysSec/aiortc.git@8f8ef3e2b3e05b38957d6e50c4f8929c5e0e8557",
+  "aiortc @ git+ssh://git@github.com/UPB-SysSec/aiortc.git@70605a244e86f5830a0a7d4145f3eaba91ad0be9",
   "av >= 14.0.0, < 15.0.0",
   "playwright ~= 1.53.0",
   "numpy ~= 2.2.0",
