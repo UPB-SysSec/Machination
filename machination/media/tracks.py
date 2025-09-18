@@ -95,6 +95,10 @@ class MarkableTrack(MediaStreamTrack, Generic[T]):
     def mark(self) -> None:
         """Mark this stream."""
 
+    @abstractmethod
+    def unmark(self) -> None:
+        """Revert the marker on this stream."""
+
     @staticmethod
     @abstractmethod
     def is_marked(frame: T) -> bool | None:

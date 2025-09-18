@@ -133,3 +133,11 @@ def merge_audio_frames(frames: AudioFrame | Sequence[AudioFrame]) -> AudioFrame:
     frame = AudioFrame.from_ndarray(arr, a_format.name, layout.name)
     frame.sample_rate = sample_rate
     return frame
+
+
+def get_volume(frame: AudioFrame) -> float:
+    """Return the volume of the data in an audio frame."""
+    channels = extract_channels(frame).astype(float)
+
+    results: list[float] = [(np.mean(np.sqrt(chan * chan))) for chan in channels]
+    return max(results)

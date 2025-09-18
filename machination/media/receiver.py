@@ -48,6 +48,11 @@ class BufferedMediaBlackhole:
         return self._track
 
     @property
+    def kind(self) -> str:
+        """Return the media kind this receiver is consuming."""
+        return self._track.kind
+
+    @property
     def buffer(self) -> Sequence[Frame | Packet]:
         """The buffer of frames stored in this consumer."""
         return [i.frame for i in self._buffer]
