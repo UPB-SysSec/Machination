@@ -162,3 +162,9 @@ RTCPeerConnection = class RTCPeerConnection extends __RTCPeerConnection {
     this.dispatchEvent(event);
   }
 };
+
+let __RTCRtpSender_set_parameters = RTCRtpSender.prototype.setParameters;
+
+RTCRtpSender.prototype.setParameters = async function (parameters) {
+  console.log("Parameter change requested", this.getParameters(), parameters);
+};
