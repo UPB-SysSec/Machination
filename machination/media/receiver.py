@@ -4,14 +4,20 @@ import asyncio
 import time
 from collections import deque
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Literal, Sequence, TypeVar
 
+import av.container
 from aiortc.mediastreams import MediaStreamError, MediaStreamTrack
 from av.audio.frame import AudioFrame
+from av.video import VideoStream
 from av.video.frame import VideoFrame
+from PIL import ImageDraw
 from pyee.asyncio import AsyncIOEventEmitter
 
 if TYPE_CHECKING:
+    from av.audio import AudioStream
+    from av.container import OutputContainer
     from av.frame import Frame
     from av.packet import Packet
 
@@ -25,7 +31,7 @@ class BufferItem:
 class BufferedMediaBlackhole:
     """Variant of MediaBlackhole that keeps a ringbuffer of recent frames available."""
 
-    def __init__(self, track: MediaStreamTrack, name: str, buffer_length: int = 10) -> None:
+    def __init__(self, track: MediaStreamTrack, name: str, buffer_length: int = 10, *, record: bool = True) -> None:
         """Create a new buffered consumer for the given track."""
         self._name = name
 
@@ -36,6 +42,22 @@ class BufferedMediaBlackhole:
         self._total_frames = 0
         self._first_frame_event = asyncio.Event()
 
+        if record:
+            self._record_stream: AudioStream | VideoStream
+
+            extension = "mp3" if track.kind == "audio" else "mp4"
+            timestamp = datetime.now(timezone.utc).astimezone().strftime("%Y%m%d_%H%M%S")
+            self._record_container: OutputContainer = av.container.open(
+                file=f"mach_{timestamp}_{track.id}_{name}.{extension}", mode="w"
+            )
+
+            if track.kind == "audio":
+                self._record_stream = self._record_container.add_stream("mp3")
+            else:
+                stream = self._record_container.add_stream("libx264", rate=30)
+                stream.pix_fmt = "yuv420p"
+                self._record_stream = stream
+
     async def _consume(self) -> None:
         while True:
             try:
@@ -45,8 +67,37 @@ class BufferedMediaBlackhole:
 
                 self._total_frames += 1
                 self._first_frame_event.set()
+
+                if isinstance(frame, (AudioFrame, VideoFrame)):
+                    self._record_frame(frame)
             except MediaStreamError:
+                self._stop_recording()
                 return
+
+    def _record_frame(self, frame: AudioFrame | VideoFrame) -> None:
+        if isinstance(frame, VideoFrame):
+            buf = frame.to_image()
+            draw = ImageDraw.Draw(buf)
+            timestamp = datetime.now(timezone.utc).astimezone().strftime("%Y%m%d_%H%M%S")
+            draw.text((0, 0), f"{timestamp}", font_size=20)
+
+            new_frame = VideoFrame.from_image(buf)
+            new_frame.pts = frame.pts
+            new_frame.time_base = frame.time_base
+            frame = new_frame
+
+        if isinstance(self._record_stream, VideoStream) and isinstance(frame, VideoFrame):
+            self._record_stream.width = frame.width
+            self._record_stream.height = frame.height
+
+        for packet in self._record_stream.encode(frame):  # type: ignore
+            self._record_container.mux(packet)
+
+    def _stop_recording(self) -> None:
+        if self._record_container is not None:
+            for packet in self._record_stream.encode(None):
+                self._record_container.mux(packet)
+            self._record_container.close()
 
     @property
     def track(self) -> MediaStreamTrack:
@@ -102,7 +153,7 @@ class BufferedMediaBlackhole:
             # No frames received at all
             return False
 
-        time_since_frame = (time.time()) - self._last_entry.timestamp
+        time_since_frame = time.time() - self._last_entry.timestamp
         return time_since_frame < timeout
 
     async def wait_for_frame(self) -> None:
