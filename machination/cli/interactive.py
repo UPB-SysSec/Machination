@@ -97,7 +97,7 @@ async def interactive(
             if attempt_shortcuts:
                 await run_shortcuts(page, attempt_shortcuts)
 
-        asyncio.gather(*[new_page_at(url) for url in urls])
+        await asyncio.gather(*[new_page_at(url) for url in urls])
 
         # Wait until all tabs are closed
         await wait_for_close(ctx.context)
