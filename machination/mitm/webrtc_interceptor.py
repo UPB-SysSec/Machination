@@ -272,8 +272,6 @@ class RTCInterceptor:
         self, _pc: RTCPeerConnection, sdp: RTCSessionDescription | None
     ) -> RTCSessionDescription:
         """Called when the client attempts to save its local description via the browser API."""
-        implicit_local_description = False
-
         if sdp is None:
             implicit_local_description = True
             logger.info("client called setLocalDescription(): %s", _pc.mach_id)
@@ -292,6 +290,7 @@ class RTCInterceptor:
                 # No new implicit local description to apply
                 return self._server_connection.localDescription
         else:
+            implicit_local_description = False
             logger.info("client called setLocalDescription(<%s>): %s", sdp.type, _pc.mach_id)
 
         # In the browser, createOffer/createAnswer returned our modified SDP offer/answer from the server connection.
@@ -363,11 +362,10 @@ class RTCInterceptor:
         async with fast_turn():
             await self._server_connection.setRemoteDescription(server_sdp)
 
+        await self.ensure_tracks(self._client_connection, sdp_parse(server_sdp))
         if server_sdp.type == "offer":
-            await self.ensure_tracks(self._client_connection, sdp_parse(server_sdp))
             client_sdp = await self._client_connection.createOffer()
         elif server_sdp.type == "answer":
-            await self.ensure_tracks(self._client_connection, sdp_parse(server_sdp))
             client_sdp = await self._client_connection.createAnswer()
         else:
             raise ValueError
