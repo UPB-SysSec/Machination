@@ -42,6 +42,8 @@ class BufferedMediaBlackhole:
         self._total_frames = 0
         self._first_frame_event = asyncio.Event()
 
+        self._recording_started = False
+
         if record:
             self._record_stream: AudioStream | VideoStream
 
@@ -86,9 +88,14 @@ class BufferedMediaBlackhole:
             new_frame.time_base = frame.time_base
             frame = new_frame
 
-        if isinstance(self._record_stream, VideoStream) and isinstance(frame, VideoFrame):
+        if (
+            not self._recording_started
+            and isinstance(self._record_stream, VideoStream)
+            and isinstance(frame, VideoFrame)
+        ):
             self._record_stream.width = frame.width
             self._record_stream.height = frame.height
+            self._recording_started = True
 
         for packet in self._record_stream.encode(frame):  # type: ignore
             self._record_container.mux(packet)
