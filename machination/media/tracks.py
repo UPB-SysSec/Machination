@@ -143,7 +143,7 @@ class ToneAudioStreamTrack(AudioStreamTrack):
 
     _start: float
 
-    def __init__(self, frequency: float = 440, volume: float = 0.1) -> None:
+    def __init__(self, frequency: float = 440, volume: float = 0.75) -> None:
         super().__init__()
         self.frequency = frequency
         self.volume = volume

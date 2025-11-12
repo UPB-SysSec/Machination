@@ -91,7 +91,7 @@ let __MachMediaDevices = class MediaDevices {
     oscillator.frequency.value = 880;
     oscillator.type = "sine";
     let gain = audioContext.createGain();
-    gain.gain.value = 0.3;
+    gain.gain.value = 0.75;
     oscillator.connect(gain);
     oscillator.start();
 
