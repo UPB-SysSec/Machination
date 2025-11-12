@@ -86,7 +86,7 @@ class ConferenceSession(ABC, Generic[UserType], AsyncIOEventEmitter):
 
         @mctx.listens_to("webrtcpeerconnection")
         async def intercept_webrtc(pc: RTCPeerConnection) -> None:
-            interceptor = await RTCInterceptor.intercept(pc, self.track_registry)
+            interceptor = await RTCInterceptor.intercept(pc, self.track_registry, mctx.name)
             self.emit("rtcinterceptor", interceptor)
 
     @abstractmethod

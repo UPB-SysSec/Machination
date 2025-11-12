@@ -54,6 +54,7 @@ class ShortcutsLevel:
     help="Attempt to apply shortcuts for interactive usage, such as autofilling user name fields.",
     count=True,
 )
+@click.option("--instance-name", help="Name to identify this instance in recorded files.", default=None)
 @click.option(
     "--state-file",
     help="Use the given file to load and store cookies and local storage.",
@@ -66,6 +67,7 @@ async def interactive(
     intercept_webrtc: bool,
     urls: Iterable[str],
     attempt_shortcuts: int,
+    instance_name: str | None,
     state_file: str,
 ) -> None:
     """Start an interactive browser with debug tools.
@@ -76,6 +78,8 @@ async def interactive(
     ignored_args = []
     if enable_audio:
         ignored_args.append("--mute-audio")
+
+    instance_name = instance_name or "interactive"
 
     async with async_playwright() as p:
         args = []
@@ -94,7 +98,7 @@ async def interactive(
             channel="chromium",
             executable_path=shutil.which("chromium"),
         )
-        ctx = await new_context(browser, name="interactive", storage_state=state_file)
+        ctx = await new_context(browser, name=instance_name, storage_state=state_file)
 
         if grant_permissions:
             await ctx.context.grant_permissions(["microphone", "camera"])
@@ -104,7 +108,7 @@ async def interactive(
 
             @ctx.listens_to("webrtcpeerconnection")
             async def _intercept_webrtc(pc: RTCPeerConnection) -> None:
-                await RTCInterceptor.intercept(pc, track_registry)
+                await RTCInterceptor.intercept(pc, track_registry, instance_name)
 
         if not urls:
             urls = ["chrome:newtab"]
@@ -113,7 +117,7 @@ async def interactive(
             page = await ctx.context.new_page()
             await page.goto(url)
             if attempt_shortcuts:
-                await run_shortcuts(page, attempt_shortcuts)
+                await run_shortcuts(page, attempt_shortcuts, instance_name)
 
         await asyncio.gather(*[new_page_at(url) for url in urls])
 
@@ -124,9 +128,12 @@ async def interactive(
         await ctx.context.storage_state(path=state_file)
 
 
-async def run_shortcuts(page: Page, level: int) -> None:
+DEFAULT_USERNAME = "Alice"
+
+
+async def run_shortcuts(page: Page, level: int, user_name: str | None) -> None:
     """Run heuristic shortcuts to join meetings on unknown conferencing systems."""
     if level >= ShortcutsLevel.AUTO_FILL:
-        await page.get_by_role("textbox", name="name").fill("Alice", timeout=10000)
+        await page.get_by_role("textbox", name="name").fill(user_name or DEFAULT_USERNAME, timeout=10000)
     if level >= ShortcutsLevel.AUTO_JOIN:
         await page.get_by_role("button", name="join meeting").click(timeout=10000)

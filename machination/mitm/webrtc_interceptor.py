@@ -76,9 +76,10 @@ class RTCInterceptor:
     should be tested for stranger negotiation edge cases.
     """
 
-    def __init__(self, pc: RTCPeerConnection, track_registry: TrackRegistry) -> None:
+    def __init__(self, pc: RTCPeerConnection, track_registry: TrackRegistry, name: str) -> None:
         self._browser_connection = pc
         self._track_registry = track_registry
+        self._name = name
 
         self._datachannel_map: dict[RTCDataChannel, RTCDataChannel] = {}
 
@@ -93,17 +94,17 @@ class RTCInterceptor:
         self.honor_close = True
 
     @staticmethod
-    async def new(pc: RTCPeerConnection, track_registry: TrackRegistry) -> RTCInterceptor:
+    async def new(pc: RTCPeerConnection, track_registry: TrackRegistry, name: str) -> RTCInterceptor:
         """Create a new RTCInterceptor for the given peer connection and register it."""
-        self = RTCInterceptor(pc, track_registry)
+        self = RTCInterceptor(pc, track_registry, name)
         self._register_hooks(pc)
 
         return self
 
     @staticmethod
-    async def intercept(pc: RTCPeerConnection, track_registry: TrackRegistry) -> RTCInterceptor:
+    async def intercept(pc: RTCPeerConnection, track_registry: TrackRegistry, name: str) -> RTCInterceptor:
         """Start intercepting the given RTCPeerConnection."""
-        self = await RTCInterceptor.new(pc, track_registry)
+        self = await RTCInterceptor.new(pc, track_registry, name)
         await self.start_connection()
         return self
 
@@ -409,7 +410,7 @@ class RTCInterceptor:
 
     async def _on_server_track(self, track: MediaStreamTrack) -> None:
         """Called when aiortc receives a new track on the server connection."""
-        receiver = BufferedMediaBlackhole(track, name="from_server")
+        receiver = BufferedMediaBlackhole(track, name=self._name + "_from_server")
         await receiver.start()
         logger.info("Got server track: %s", track)
 
