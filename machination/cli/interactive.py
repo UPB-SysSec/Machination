@@ -48,6 +48,7 @@ class ShortcutsLevel:
     help="Whether to grant all sites microphone and camera permissions.",
 )
 @click.option("--intercept-webrtc/--no-intercept-webrtc", default=True, help="Whether to intercept WebRTC connections.")
+@click.option("--linger/--no-linger", default=False, help="Whether to enable lingering.")
 @click.option(
     "--attempt-shortcuts",
     "-f",
@@ -66,6 +67,7 @@ async def interactive(
     grant_permissions: bool,
     intercept_webrtc: bool,
     urls: Iterable[str],
+    linger: bool,
     attempt_shortcuts: int,
     instance_name: str | None,
     state_file: str,
@@ -108,7 +110,8 @@ async def interactive(
 
             @ctx.listens_to("webrtcpeerconnection")
             async def _intercept_webrtc(pc: RTCPeerConnection) -> None:
-                await RTCInterceptor.intercept(pc, track_registry, instance_name)
+                interceptor = await RTCInterceptor.intercept(pc, track_registry, instance_name)
+                interceptor.honor_close = not linger
 
         if not urls:
             urls = ["chrome:newtab"]
