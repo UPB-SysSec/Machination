@@ -37,7 +37,7 @@ class MediaLingering(Experiment):
             logging.info("Got rtcinterceptor event")
             interceptor.honor_close = False
 
-            interceptor._track_provider_to_server = markable_track_provider  # noqa: SLF001
+            interceptor.track_provider_to_server = markable_track_provider
 
         await attacker_session.join()
         await victim_1_session.join()

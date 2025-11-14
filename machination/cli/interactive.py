@@ -11,6 +11,7 @@ from playwright.async_api import BrowserContext, Page, async_playwright
 from machination.client.context import new_context
 from machination.media.receiver import TrackRegistry
 from machination.misc.async_tools import run_async
+from machination.mitm.streams import interactive_track_provider
 from machination.mitm.webrtc_interceptor import RTCInterceptor
 
 if TYPE_CHECKING:
@@ -112,6 +113,9 @@ async def interactive(
             async def _intercept_webrtc(pc: RTCPeerConnection) -> None:
                 interceptor = await RTCInterceptor.intercept(pc, track_registry, instance_name)
                 interceptor.honor_close = not linger
+
+                interceptor.track_provider_to_server = interactive_track_provider
+                interceptor.track_provider_to_client = interactive_track_provider
 
         if not urls:
             urls = ["chrome:newtab"]

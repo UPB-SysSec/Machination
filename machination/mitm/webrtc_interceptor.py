@@ -88,8 +88,8 @@ class RTCInterceptor:
         self._sdp_modification_client_to_server: SdpModification | None = None
         self._sdp_modification_server_to_client: SdpModification | None = None
 
-        self._track_provider_to_server: TrackProvider | None = None
-        self._track_provider_to_client: TrackProvider | None = None
+        self.track_provider_to_server: TrackProvider | None = None
+        self.track_provider_to_client: TrackProvider | None = None
 
         self.honor_close = True
 
@@ -391,12 +391,12 @@ class RTCInterceptor:
             side = "browser"
             if self._sdp_modification_server_to_client is not None:
                 sdp = self._sdp_modification_server_to_client(sdp)
-            track_provider = self._track_provider_to_client
+            track_provider = self.track_provider_to_client
         if target is self._server_connection:
             side = "server"
             if self._sdp_modification_client_to_server is not None:
                 sdp = self._sdp_modification_client_to_server(sdp)
-            track_provider = self._track_provider_to_server
+            track_provider = self.track_provider_to_server
 
         if track_provider is None:
             track_provider = placeholder_track_provider

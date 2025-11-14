@@ -9,12 +9,21 @@ from aiortc.mediastreams import MediaStreamTrack
 from aiortc.rtcpeerconnection import CODECS, find_common_codecs
 from aiortc.sdp import MediaDescription, SessionDescription
 
-from machination.media.tracks import MarkableAudioStreamTrack, MarkableVideoStreamTrack
+from machination.media.tracks import AnimatedColorVideoStreamTrack, MarkableAudioStreamTrack, MarkableVideoStreamTrack
 from machination.misc.data import zip_right
 from machination.mitm.sdp import direction_sending, extract_msid, sdp_parse
 
 SdpModification = Callable[[SessionDescription], SessionDescription]
 TrackProvider = Callable[[MediaDescription], MediaStreamTrack]
+
+
+def interactive_track_provider(media: MediaDescription) -> MediaStreamTrack:
+    """Create an media stream of the appropriate kind for manual checks."""
+    if media.kind == "audio":
+        return MarkableAudioStreamTrack()
+    if media.kind == "video":
+        return AnimatedColorVideoStreamTrack()
+    raise ValueError
 
 
 def markable_track_provider(media: MediaDescription) -> MediaStreamTrack:

@@ -52,6 +52,43 @@ class AnimatedColorVideoStreamTrack(VideoStreamTrack):
 Color = tuple[int, int, int]
 
 
+class AnimatedVideoStreamTrack(VideoStreamTrack):
+    """
+    A video track that returns a static color placeholder.
+    """
+
+    def __init__(self, width: int = 320, height: int = 240) -> None:
+        super().__init__()
+        self.width = width
+        self.height = height
+
+    @property
+    def color(self) -> Color:
+        return self._color
+
+    @color.setter
+    def color(self, color: Color) -> None:
+        self._color = color
+
+        data_rgb = np.zeros((self.height, self.width, 3), np.uint8)
+        data_rgb[:, :] = color
+        self.frame = VideoFrame.from_ndarray(data_rgb, format="rgb24")
+
+    async def recv(self) -> VideoFrame:
+        pts, time_base = await self.next_timestamp()
+
+        data_rgb = np.zeros((self.height, self.width, 3), np.uint8)
+
+        x = np.sin(time.time()) / 2 + 0.5
+        data_rgb[:, :] = (255 * x, 255 * (1 - x), 0)
+        self.frame = VideoFrame.from_ndarray(data_rgb, format="rgb24")
+
+        frame = self.frame
+        frame.pts = pts
+        frame.time_base = time_base
+        return frame
+
+
 class ColorVideoStreamTrack(VideoStreamTrack):
     """
     A video track that returns a static color placeholder.
@@ -77,12 +114,6 @@ class ColorVideoStreamTrack(VideoStreamTrack):
 
     async def recv(self) -> VideoFrame:
         pts, time_base = await self.next_timestamp()
-
-        data_rgb = np.zeros((self.height, self.width, 3), np.uint8)
-
-        x = np.sin(time.time()) / 2 + 0.5
-        data_rgb[:, :] = (255 * x, 255 * (1 - x), 0)
-        self.frame = VideoFrame.from_ndarray(data_rgb, format="rgb24")
 
         frame = self.frame
         frame.pts = pts
