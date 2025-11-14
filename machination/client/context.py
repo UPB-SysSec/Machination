@@ -53,7 +53,9 @@ async def new_context(
 
     In debug mode, this additionally opens a webrtc-internals tab, and disables the fixed viewport size."""
     ctx = await browser.new_context(
-        ignore_https_errors=ignore_https_errors, no_viewport=no_viewport, storage_state=storage_state
+        ignore_https_errors=ignore_https_errors,
+        no_viewport=no_viewport or debug,
+        storage_state=storage_state,
     )
     mcc = await MachinationClientContext.register_on(ctx, name)
 
