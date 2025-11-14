@@ -1,10 +1,12 @@
 // Note: This implementation can weaken security requirements of GUM. In partcular, it is usually only available with secure origins and may be limited in iframes.
 let __MediaDevices = navigator.mediaDevices;
 
-let __MachMediaDevices = class MediaDevices {
+let __MachMediaDevices = class MediaDevices extends EventTarget {
   constructor() {
+    super();
     this.__devices = [];
     this.__devices_prepared = false;
+    this.__devicechange_handler = null;
   }
 
   async getUserMedia(constraints) {
@@ -64,8 +66,23 @@ let __MachMediaDevices = class MediaDevices {
     return __MediaDevices.getSupportedConstraints();
   }
 
-  ondevicechange(event) {
-    // Stub, never called by us.
+  get ondevicechange() {
+    return this.__devicechange_handler;
+  }
+
+  set ondevicechange(handler) {
+    if (this.__devicechange_handler) {
+      this.removeEventListener(
+        "devicechange",
+        this.__devicechange_handler
+      );
+    }
+    if (typeof handler === "function") {
+      this.__devicechange_handler = handler;
+      this.addEventListener("devicechange", handler);
+    } else {
+      this.__devicechange_handler = null;
+    }
   }
 
   // Populate the necessary canvas elements and prepare audio streams. Only called once per site.
