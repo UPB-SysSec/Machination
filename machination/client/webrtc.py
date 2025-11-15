@@ -54,10 +54,12 @@ class RTCBrowserConfiguration:
         data_copy = dict(data)
         if data_copy.get("iceServers") is not None:
             data_copy["iceServers"] = [RTCIceServer(**iceServer) for iceServer in data_copy["iceServers"]]
-        if "sdpSemantics" in data_copy:
-            del data_copy["sdpSemantics"]
-        if "reconnectTimer" in data_copy:
-            del data_copy["reconnectTimer"]
+
+        allowed_keys = {field.name for field in dataclasses.fields(RTCBrowserConfiguration)}
+        for key in list(data_copy.keys()):
+            if key not in allowed_keys:
+                logger.debug("Dropping unsupported RTCPeerConnection option: %s", key)
+                data_copy.pop(key, None)
         return RTCBrowserConfiguration(**data_copy)
 
     def to_aiortc_configuration(self) -> RTCConfiguration:
