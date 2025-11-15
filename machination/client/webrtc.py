@@ -121,11 +121,14 @@ class RTCOfferOptions:
 
     offerAudio: bool = False  # noqa: N815
     offerVideo: bool = False  # noqa: N815
+    voiceActivityDetection: bool = True  # noqa: N815
 
 
 @dataclass
 class RTCAnswerOptions:
     """Dictionary of options that may be passed to createAnswer."""
+
+    voiceActivityDetection: bool = True  # noqa: N815
 
 
 @dataclass
