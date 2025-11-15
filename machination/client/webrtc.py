@@ -50,7 +50,9 @@ class RTCBrowserConfiguration:
     # 'sdpSemantics': str = 'unified-plan' non-standard
 
     @staticmethod
-    def from_dict(data: dict[str, Any]) -> RTCBrowserConfiguration:
+    def from_dict(data: dict[str, Any] | None) -> RTCBrowserConfiguration:
+        if data is None:
+            return RTCBrowserConfiguration(iceServers=[])
         data_copy = dict(data)
         if data_copy.get("iceServers") is not None:
             data_copy["iceServers"] = [RTCIceServer(**iceServer) for iceServer in data_copy["iceServers"]]
