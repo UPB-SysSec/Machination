@@ -40,7 +40,7 @@ def maybe_none(val: dict[K, V] | None) -> dict[K, V]:
 
 @dataclass
 class RTCBrowserConfiguration:
-    iceServers: list[RTCIceServer]  # noqa: N815
+    iceServers: list[RTCIceServer] = dataclasses.field(default_factory=list)  # noqa: N815
     iceCandidatePoolSize: int = 0  # noqa: N815
     iceTransportPolicy: str | None = None  # noqa: N815
     bundlePolicy: str = "balanced"  # noqa: N815
