@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import os
 import shutil
+from pathlib import Path
 from typing import TYPE_CHECKING, Iterable
 
 import click
@@ -84,6 +85,8 @@ async def interactive(
 
     instance_name = instance_name or "interactive"
 
+    state_file_path: Path | None = Path(state_file).expanduser() if state_file else None
+
     async with async_playwright() as p:
         args = []
         env: dict[str, str | float | bool] = dict(os.environ)
@@ -101,7 +104,11 @@ async def interactive(
             channel="chromium",
             executable_path=shutil.which("chromium"),
         )
-        ctx = await new_context(browser, name=instance_name, storage_state=state_file)
+        ctx = await new_context(
+            browser,
+            name=instance_name,
+            storage_state=(str(state_file_path) if state_file_path and state_file_path.exists() else None),
+        )
 
         if grant_permissions:
             await ctx.context.grant_permissions(["microphone", "camera"])
@@ -131,8 +138,9 @@ async def interactive(
         # Wait until all tabs are closed
         await wait_for_close(ctx.context)
 
-        # Save storage state into the file.
-        await ctx.context.storage_state(path=state_file)
+        # Save storage state into the file if requested.
+        if state_file_path:
+            await ctx.context.storage_state(path=str(state_file_path))
 
 
 DEFAULT_USERNAME = "Alice"
