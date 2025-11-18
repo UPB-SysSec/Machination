@@ -1,6 +1,40 @@
 // Note: This implementation can weaken security requirements of GUM. In partcular, it is usually only available with secure origins and may be limited in iframes.
 let __MediaDevices = navigator.mediaDevices;
 
+class __MachDeviceInfo {
+  constructor(deviceId, groupId, kind, label) {
+    this._deviceId = deviceId;
+    this._groupId = groupId;
+    this._kind = kind;
+    this._label = label;
+  }
+
+  get deviceId() {
+    return this._deviceId;
+  }
+
+  get groupId() {
+    return this._groupId;
+  }
+
+  get kind() {
+    return this._kind;
+  }
+
+  get label() {
+    return this._label;
+  }
+
+  toJSON() {
+    return JSON.stringify({
+      deviceId: this.deviceId,
+      groupId: this.groupId,
+      kind: this.kind,
+      label: this.label,
+    });
+  }
+}
+
 let __MachMediaDevices = class MediaDevices extends EventTarget {
   constructor() {
     super();
@@ -58,7 +92,17 @@ let __MachMediaDevices = class MediaDevices extends EventTarget {
   }
 
   enumerateDevices() {
-    return __machination_gum_enumerate_devices();
+    return __machination_gum_enumerate_devices().then((result) =>
+      result.map(
+        (props) =>
+          new __MachDeviceInfo(
+            props.deviceId,
+            props.groupId,
+            props.kind,
+            props.label
+          )
+      )
+    );
   }
 
   getSupportedConstraints() {
@@ -72,10 +116,7 @@ let __MachMediaDevices = class MediaDevices extends EventTarget {
 
   set ondevicechange(handler) {
     if (this.__devicechange_handler) {
-      this.removeEventListener(
-        "devicechange",
-        this.__devicechange_handler
-      );
+      this.removeEventListener("devicechange", this.__devicechange_handler);
     }
     if (typeof handler === "function") {
       this.__devicechange_handler = handler;

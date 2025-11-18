@@ -6,6 +6,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, TypeVar
 
+import playwright.async_api as playwright
 from aioice.candidate import Candidate
 from aiortc import RTCSessionDescription
 from aiortc.rtcconfiguration import RTCConfiguration, RTCIceServer
@@ -363,9 +364,13 @@ class RTCPeerConnection:
 
     async def close(self) -> None:
         """Close the browser side of the connection."""
-        await self._pc_handle.evaluate(
-            "pc => pc.__machination_close()",
-        )
+        try:
+            await self._pc_handle.evaluate(
+                "pc => pc.__machination_close()",
+            )
+        except playwright.Error as e:
+            if "Execution context was destroyed" not in e.message:
+                raise
 
     async def add_track(self, track: RTCBrowserTrack) -> None:
         """Called when the client calls addTrack on its RTCPeerConnection object.
