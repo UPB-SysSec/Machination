@@ -152,6 +152,7 @@ class RTCInterceptor:
         """Register the necessary hooks on the browser's connection instance."""
         self._browser_connection.ice_candidate_hook_browser = self._ice_candidate_hook_browser
         self._browser_connection.ice_candidate_hook_server = self._ice_candidate_hook_server
+        self._deferred_server_ice_candidates: list[RTCIceCandidate] = []
 
         self._browser_connection.offer_hook = self._offer_hook
         self._browser_connection.answer_hook = self._answer_hook
@@ -176,7 +177,10 @@ class RTCInterceptor:
         """Called when the client reports a new IDE candidate from the server to the browser."""
         # Needs to ignore the ice candidate in the browser. Instead place it in the "server connection".
         if candidate is not None:
-            await self._server_connection.addIceCandidate(candidate)
+            if self._server_connection.remoteDescription is not None:
+                await self._server_connection.addIceCandidate(candidate)
+            else:
+                self._deferred_server_ice_candidates.append(candidate)
 
         # Update this.localDescription in the browser
         if self._server_connection.localDescription is not None:
@@ -362,6 +366,10 @@ class RTCInterceptor:
 
         async with fast_turn():
             await self._server_connection.setRemoteDescription(server_sdp)
+
+        for candidate in self._deferred_server_ice_candidates:
+            await self._server_connection.addIceCandidate(candidate)
+        self._deferred_server_ice_candidates = []
 
         await self.ensure_tracks(self._client_connection, sdp_parse(server_sdp))
         if server_sdp.type == "offer":
