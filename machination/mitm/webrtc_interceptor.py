@@ -91,6 +91,8 @@ class RTCInterceptor:
         self.track_provider_to_server: TrackProvider | None = None
         self.track_provider_to_client: TrackProvider | None = None
 
+        self.record_dir: str | None = ""
+
         self.honor_close = True
 
     @staticmethod
@@ -418,7 +420,11 @@ class RTCInterceptor:
 
     async def _on_server_track(self, track: MediaStreamTrack) -> None:
         """Called when aiortc receives a new track on the server connection."""
-        receiver = BufferedMediaBlackhole(track, name=self._name + "_from_server")
+        receiver = BufferedMediaBlackhole(
+            track,
+            name=f"{self._name}_from_server",
+            record_dir=self.record_dir,
+        )
         await receiver.start()
         logger.info("Got server track: %s", track)
 
@@ -426,7 +432,11 @@ class RTCInterceptor:
 
     async def _on_client_track(self, track: MediaStreamTrack) -> None:
         """Called when aiortc receives a new track on the client connection."""
-        receiver = BufferedMediaBlackhole(track, name="from_client")
+        receiver = BufferedMediaBlackhole(
+            track,
+            name=f"{self._name}_from_client",
+            record_dir=self.record_dir,
+        )
         await receiver.start()
         logger.info("Got client track: %s", track)
 

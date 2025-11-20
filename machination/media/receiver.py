@@ -31,7 +31,9 @@ class BufferItem:
 class BufferedMediaBlackhole:
     """Variant of MediaBlackhole that keeps a ringbuffer of recent frames available."""
 
-    def __init__(self, track: MediaStreamTrack, name: str, buffer_length: int = 10, *, record: bool = True) -> None:
+    def __init__(
+        self, track: MediaStreamTrack, name: str, buffer_length: int = 10, *, record_dir: str | None = None
+    ) -> None:
         """Create a new buffered consumer for the given track."""
         self._name = name
 
@@ -44,13 +46,16 @@ class BufferedMediaBlackhole:
 
         self._recording_started = False
 
-        if record:
+        if record_dir is not None:
             self._record_stream: AudioStream | VideoStream
+
+            if len(record_dir) >= 1 and record_dir[-1] != "/":
+                record_dir += "/"
 
             extension = "mp3" if track.kind == "audio" else "mp4"
             timestamp = datetime.now(timezone.utc).astimezone().strftime("%Y%m%d_%H%M%S")
             self._record_container: OutputContainer = av.container.open(
-                file=f"mach_{timestamp}_{track.id}_{name}.{extension}", mode="w"
+                file=f"{record_dir}mach_{timestamp}_{track.id}_{name}.{extension}", mode="w"
             )
 
             if track.kind == "audio":

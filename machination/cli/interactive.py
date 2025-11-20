@@ -58,6 +58,7 @@ class ShortcutsLevel:
     count=True,
 )
 @click.option("--instance-name", help="Name to identify this instance in recorded files.", default=None)
+@click.option("--record-dir", help="Directory to save track recordings to.", default=None)
 @click.option(
     "--state-file",
     help="Use the given file to load and store cookies and local storage.",
@@ -72,6 +73,7 @@ async def interactive(
     linger: bool,
     attempt_shortcuts: int,
     instance_name: str | None,
+    record_dir: str | None,
     state_file: str,
 ) -> None:
     """Start an interactive browser with debug tools.
@@ -119,6 +121,7 @@ async def interactive(
             @ctx.listens_to("webrtcpeerconnection")
             async def _intercept_webrtc(pc: RTCPeerConnection) -> None:
                 interceptor = await RTCInterceptor.intercept(pc, track_registry, instance_name)
+                interceptor.record_dir = record_dir
                 interceptor.honor_close = not linger
 
                 interceptor.track_provider_to_server = interactive_track_provider
