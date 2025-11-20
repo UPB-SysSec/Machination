@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from typing import TYPE_CHECKING, Literal, Sequence, TypeVar
 import av.container
 from aiortc.mediastreams import MediaStreamError, MediaStreamTrack
 from av.audio.frame import AudioFrame
+from av.error import FFmpegError
 from av.video import VideoStream
 from av.video.frame import VideoFrame
 from PIL import ImageDraw
@@ -20,6 +22,9 @@ if TYPE_CHECKING:
     from av.container import OutputContainer
     from av.frame import Frame
     from av.packet import Packet
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -45,6 +50,7 @@ class BufferedMediaBlackhole:
         self._first_frame_event = asyncio.Event()
 
         self._recording_started = False
+        self._total_recorded_frames = 0
 
         if record_dir is not None:
             self._record_stream: AudioStream | VideoStream
@@ -53,7 +59,7 @@ class BufferedMediaBlackhole:
                 record_dir += "/"
 
             extension = "mp3" if track.kind == "audio" else "mp4"
-            timestamp = datetime.now(timezone.utc).astimezone().strftime("%Y%m%d_%H%M%S")
+            timestamp = datetime.now(timezone.utc).astimezone().strftime("%Y%m%d_%H%M%S_%f_")
             self._record_container: OutputContainer = av.container.open(
                 file=f"{record_dir}mach_{timestamp}_{track.id}_{name}.{extension}", mode="w"
             )
@@ -80,6 +86,8 @@ class BufferedMediaBlackhole:
             except MediaStreamError:
                 self._stop_recording()
                 return
+            except FFmpegError as e:
+                logging.exception("Error while receiving frames", exc_info=e)
 
     def _record_frame(self, frame: AudioFrame | VideoFrame) -> None:
         if isinstance(frame, VideoFrame):
@@ -101,14 +109,24 @@ class BufferedMediaBlackhole:
             self._record_stream.width = frame.width
             self._record_stream.height = frame.height
             self._recording_started = True
+            self._recording_ended = False
+
+        self._total_recorded_frames += 1
+        if frame is None:
+            raise ValueError
 
         for packet in self._record_stream.encode(frame):  # type: ignore
-            self._record_container.mux(packet)
+            self._record_container.mux_one(packet)
 
     def _stop_recording(self) -> None:
-        if self._record_container is not None:
-            for packet in self._record_stream.encode(None):
-                self._record_container.mux(packet)
+        if self._record_container is not None and self._recording_started and not self._recording_ended:
+            self._recording_ended = True
+            logger.info("Stopping %s after %s frames", self._name, self._total_recorded_frames)
+            try:
+                for packet in self._record_stream.encode():
+                    self._record_container.mux(packet)
+            except FFmpegError as e:
+                logger.warning("Error while closing output stream", exc_info=e)
             self._record_container.close()
 
     @property
@@ -180,6 +198,8 @@ class BufferedMediaBlackhole:
         """Stop consuming frames."""
         if self._task is not None:
             self._task.cancel()
+        if self._recording_started:
+            self._stop_recording()
 
 
 T = TypeVar("T")
@@ -263,9 +283,9 @@ class TrackRegistry(AsyncIOEventEmitter):
             raise ValueError
         return candidates[0].track
 
-    def get_all_recorders(self, side: Literal["server", "browser"] | None) -> list[BufferedMediaBlackhole]:
+    def get_all_recorders(self, side: Literal["server", "browser", "both"] | None) -> list[BufferedMediaBlackhole]:
         """Get all recorders from this registry."""
-        candidates = [i for i in self._entries if i.side == side]
+        candidates = self._entries if side == "both" else [i for i in self._entries if i.side == side]
         return [i.recorder for i in candidates if i.recorder is not None]
 
     def get_recorder(self, side: Literal["server", "browser"] | None, *, track_id: str) -> BufferedMediaBlackhole:

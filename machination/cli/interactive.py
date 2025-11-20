@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import logging
 import os
 import shutil
 from pathlib import Path
@@ -17,6 +19,9 @@ from machination.mitm.webrtc_interceptor import RTCInterceptor
 
 if TYPE_CHECKING:
     from machination.client.webrtc import RTCPeerConnection
+
+
+logger = logging.getLogger(__name__)
 
 
 async def wait_for_close(ctx: BrowserContext) -> None:
@@ -139,7 +144,12 @@ async def interactive(
         await asyncio.gather(*[new_page_at(url) for url in urls])
 
         # Wait until all tabs are closed
-        await wait_for_close(ctx.context)
+        with contextlib.suppress(asyncio.CancelledError):
+            await wait_for_close(ctx.context)
+
+        logger.info("Shutting down cleanly...")
+        for recorder in track_registry.get_all_recorders("both"):
+            await recorder.stop()
 
         # Save storage state into the file if requested.
         if state_file_path:
