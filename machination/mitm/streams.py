@@ -16,6 +16,8 @@ from machination.mitm.sdp import direction_sending, extract_msid, sdp_parse
 SdpModification = Callable[[SessionDescription], SessionDescription]
 TrackProvider = Callable[[MediaDescription], MediaStreamTrack]
 
+continue_sending_on_renegotiation = True
+
 
 def interactive_track_provider(media: MediaDescription) -> MediaStreamTrack:
     """Create an media stream of the appropriate kind for manual checks."""
@@ -213,7 +215,7 @@ def ensure_transceiver_match(
         # The answer option previously did not change the msid_id (stream id) component. After unification, it now does.
         logging.info('Replacing transciever sending track: %s, %s, "%s"', transceiver, track, media.msid)
         replace_track_with_msid(transceiver, track, media.msid)
-    if not should_send and current_track:
+    if not should_send and current_track and not continue_sending_on_renegotiation:
         remove_sending_track(transceiver, track_id=msid_appdata)
     transceiver.direction = media.direction or "sendrecv"
 
