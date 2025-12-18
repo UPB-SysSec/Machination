@@ -31,7 +31,7 @@ class UnsupportedFeatureError(Exception):
     """Exception class for when a conferencing system does not support the requested feature."""
 
 
-class ConferenceProvider(Generic[ConferenceType], ABC):
+class ConferenceProvider(ABC, Generic[ConferenceType]):
     """Provider for new conferences."""
 
     @abstractmethod
@@ -69,7 +69,7 @@ class ConferenceUser:
         """A human-readable name of the user."""
 
 
-class ConferenceSession(ABC, Generic[UserType], AsyncIOEventEmitter):
+class ConferenceSession(ABC, AsyncIOEventEmitter, Generic[UserType]):
     """Session within a conference.
 
     There may be multiple conferencing sessions within a conference."""
