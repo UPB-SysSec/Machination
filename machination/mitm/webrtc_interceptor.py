@@ -302,6 +302,10 @@ class RTCInterceptor:
             implicit_local_description = False
             logger.info("client called setLocalDescription(<%s>): %s", sdp.type, _pc.mach_id)
 
+        if sdp.type == "rollback":
+            msg = "aiortc does not implement rollback"
+            raise NotImplementedError(msg)
+
         # In the browser, createOffer/createAnswer returned our modified SDP offer/answer from the server connection.
         # Therefore, whatever the client did to it, it should remain compatible with our server connection.
 
@@ -367,6 +371,10 @@ class RTCInterceptor:
         # SDP received from the media server, destined for our server connection.
         logger.debug("Current local description of our server connection: %s", self._server_connection.localDescription)
         logger.debug("Should be updated to match the following %s: %s", server_sdp.type, server_sdp.sdp)
+
+        if server_sdp.type == "rollback":
+            msg = "aiortc does not implement rollback"
+            raise NotImplementedError(msg)
 
         async with fast_turn():
             await self._server_connection.setRemoteDescription(server_sdp)
