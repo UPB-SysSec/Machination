@@ -295,3 +295,25 @@ AudioContext.prototype.setSinkId = function (sinkId) {
     resolve(undefined);
   });
 };
+
+// Disable events on page close
+let __ignore_unload = false;
+if (__ignore_unload) {
+  let disabled_events = ["unload", "beforeunload", "pagehide"];
+
+  let __window_addEventListener = window.addEventListener.bind(window);
+  window.addEventListener = function (type, ...args) {
+    if (!disabled_events.includes(type)) {
+      __window_addEventListener(type, ...args);
+    }
+  };
+
+  for (ev of disabled_events) {
+    Object.defineProperty(window, "on" + ev, {
+      get() {
+        return function (...args) {};
+      },
+      set(value) {},
+    });
+  }
+}
