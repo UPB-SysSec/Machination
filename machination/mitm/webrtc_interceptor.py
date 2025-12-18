@@ -472,7 +472,7 @@ class RTCInterceptor:
             raise ValueError(msg)
 
         def bind_channel_with_queue(
-            from_channel: RTCDataChannel, to_channel: RTCDataChannel, *, bind_close: bool = True
+            from_channel: RTCDataChannel, to_channel: RTCDataChannel, *, direction_symbol: str, bind_close: bool = True
         ) -> None:
             waiting_queue: list[bytes | str] = []
 
@@ -483,7 +483,7 @@ class RTCInterceptor:
 
             @from_channel.listens_to("message")
             def on_message(msg: bytes | str) -> None:
-                logger.info("%s > %s", from_channel, msg)
+                logger.info("%s %s %s", from_channel, direction_symbol, msg)
 
                 if to_channel.readyState == "open":
                     to_channel.send(msg)
@@ -496,8 +496,8 @@ class RTCInterceptor:
         self._datachannel_map[client_channel] = server_channel
         self._datachannel_map[server_channel] = client_channel
 
-        bind_channel_with_queue(client_channel, server_channel)
-        bind_channel_with_queue(server_channel, client_channel)
+        bind_channel_with_queue(client_channel, server_channel, direction_symbol=">")
+        bind_channel_with_queue(server_channel, client_channel, direction_symbol="<")
 
     async def _on_server_datachannel(self, server_channel: RTCDataChannel) -> None:
         """Called when the server opens a new data channel."""
