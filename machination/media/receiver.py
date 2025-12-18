@@ -81,7 +81,7 @@ class BufferedMediaBlackhole:
                 self._total_frames += 1
                 self._first_frame_event.set()
 
-                if isinstance(frame, (AudioFrame, VideoFrame)):
+                if isinstance(frame, (AudioFrame, VideoFrame)) and self._recording_started:
                     self._record_frame(frame)
             except MediaStreamError:
                 self._stop_recording()
