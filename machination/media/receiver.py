@@ -97,8 +97,9 @@ class BufferedMediaBlackhole:
             draw.text((0, 0), f"{timestamp}", font_size=20)
 
             new_frame = VideoFrame.from_image(buf)
-            new_frame.pts = frame.pts
-            new_frame.time_base = frame.time_base
+            # Optionally set presentation time for real-time playback
+            # new_frame.pts = frame.pts
+            # new_frame.time_base = frame.time_base
             frame = new_frame
 
         if (
