@@ -17,6 +17,7 @@ SdpModification = Callable[[SessionDescription], SessionDescription]
 TrackProvider = Callable[[MediaDescription], MediaStreamTrack]
 
 continue_sending_on_renegotiation = True
+pin_extensions = True
 
 
 def interactive_track_provider(media: MediaDescription) -> MediaStreamTrack:
@@ -201,7 +202,7 @@ def ensure_transceiver_match(
     # find_common_codecs takes the payload type from the "remote" codec, making it consistent with the desired media.
     transceiver._codecs = find_common_codecs(CODECS[media.kind], media.rtp.codecs)  # type: ignore[attr-defined] # noqa: SLF001
     transceiver._pin_codecs = True  # type: ignore[attr-defined] # noqa: SLF001
-    transceiver._pin_extensions = False  # type: ignore[attr-defined] # noqa: SLF001
+    transceiver._pin_extensions = pin_extensions  # type: ignore[attr-defined] # noqa: SLF001
 
     copy_ssrc(transceiver, media)
 
