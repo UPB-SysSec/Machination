@@ -146,6 +146,7 @@ class RTCInterceptor:
 
     async def close(self) -> None:
         """Close both directions of this connection."""
+        logger.info("Closing RTCInterceptor")
         await self._client_connection.close()
         await self._server_connection.close()
 
@@ -207,6 +208,7 @@ class RTCInterceptor:
         logger.info("server: connectionstatechange: %s", connection_state)
 
         if connection_state == "closed" and self.honor_close:
+            logger.info("Server connection closed, also closing client connection.")
             await self._client_connection.close()
 
     async def _on_client_connection_state(self) -> None:
@@ -215,6 +217,7 @@ class RTCInterceptor:
         logger.info("client: connectionstatechange: %s", connection_state)
 
         if connection_state == "closed" and self.honor_close:
+            logger.info("Client connection closed, also closing server connection.")
             await self._server_connection.close()
 
     async def _on_server_ice_connection_state(self) -> None:
