@@ -70,10 +70,9 @@ def extract_stun_turn_servers(servers: list[RTCIceServer] | None) -> tuple[str |
 
 
 class RTCInterceptor:
-    """Helper for intercepting a WebRTC connection.
+    """Class for coordinating WebRTC connection interception.
 
-    The MITM logic for WebRTC implemented here is somewhat complicated. This needs to be documented in more detail, and
-    should be tested for stranger negotiation edge cases.
+    This class works with three WebRTC connections: Both sides of the connection from the browser, and one side of the connection to the target server.
     """
 
     def __init__(self, pc: RTCPeerConnection, track_registry: TrackRegistry, name: str) -> None:
