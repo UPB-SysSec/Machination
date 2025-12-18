@@ -209,13 +209,39 @@ RTCPeerConnection = class RTCPeerConnection extends __RTCPeerConnection {
   }
 };
 
+let __RTCRtpSender_get_parameters = RTCRtpSender.prototype.getParameters;
+
+RTCRtpSender.prototype.getParameters = function () {
+  let parameters = __RTCRtpSender_get_parameters.bind(this)();
+  __machination_console_log("Param get: ", parameters);
+  this.__stored_parameters = parameters;
+  return parameters;
+};
+
 let __RTCRtpSender_set_parameters = RTCRtpSender.prototype.setParameters;
 
 RTCRtpSender.prototype.setParameters = async function (parameters) {
   __machination_console_log(
-    "Parameter change requested",
-    this.getParameters(),
+    "Param change requested: ",
+    this.__stored_parameters,
     parameters
+  );
+  if (
+    this.__stored_parameters.encodings &&
+    parameters.encodings &&
+    this.__stored_parameters.encodings.length != 0 &&
+    parameters.encodings.length == this.__stored_parameters.encodings.length
+  ) {
+    for (let i = 0; i < parameters.encodings.length; i++) {
+      this.__stored_parameters.encodings[i].active =
+        parameters.encodings[i].active;
+    }
+  }
+  __RTCRtpSender_set_parameters.bind(this)(this.__stored_parameters);
+  __machination_console_log(
+    "Parameter change:",
+    parameters,
+    this.__stored_parameters
   );
 };
 
