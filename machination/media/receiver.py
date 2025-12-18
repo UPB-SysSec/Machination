@@ -122,7 +122,7 @@ class BufferedMediaBlackhole:
     def _stop_recording(self) -> None:
         if self._record_container is not None and self._recording_started and not self._recording_ended:
             self._recording_ended = True
-            logger.info("Stopping %s after %s frames", self._name, self._total_recorded_frames)
+            logger.info("Stopping %s %s after %s frames", self.kind, self._name, self._total_recorded_frames)
             try:
                 for packet in self._record_stream.encode():
                     self._record_container.mux(packet)
