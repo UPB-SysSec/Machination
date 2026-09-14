@@ -60,12 +60,12 @@ def set_stream_id(sender: RTCRtpSender, stream_id: str) -> RTCRtpSender:
 
 def get_track_id(sender: RTCRtpSender) -> str:
     """Returns the track id of the given sender."""
-    return cast(str, sender._track_id)  # type: ignore[attr-defined] # noqa: SLF001
+    return cast("str", sender._track_id)  # type: ignore[attr-defined] # noqa: SLF001
 
 
 def get_stream_id(sender: RTCRtpSender) -> str:
     """Returns the stream id of the given RTCRtpSender."""
-    return cast(str, sender._stream_id)  # type: ignore[attr-defined] # noqa: SLF001
+    return cast("str", sender._stream_id)  # type: ignore[attr-defined] # noqa: SLF001
 
 
 def split_msid(msid: str) -> tuple[str, str | None]:

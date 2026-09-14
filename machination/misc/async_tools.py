@@ -41,7 +41,7 @@ def async_lazy(func: Callable[P, Awaitable[T]]) -> property:
 
         # Invariant: _val is always populated after the event fires
         await _event.wait()
-        return cast(T, _val)
+        return cast("T", _val)
 
     return property(fget=get_func)
 

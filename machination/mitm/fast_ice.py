@@ -19,7 +19,7 @@ async def _new_get_component_candidates(
         timeout = fast_timeout
 
     # Incorrect type hint in aioice: This also accepts a float.
-    return await _get_component_candidates(self, component, addresses, cast(int, timeout))
+    return await _get_component_candidates(self, component, addresses, cast("int", timeout))
 
 
 Connection.get_component_candidates = _new_get_component_candidates  # type: ignore[method-assign]

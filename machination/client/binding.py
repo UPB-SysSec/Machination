@@ -114,8 +114,5 @@ class BindingProvider:
     def __init_subclass__(cls: type[BindingProvider], /, js_hook_prefix: str = "__machination_", **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         # search for bindings in the class dict
-        bindings = {}
-        for k, v in cls.__dict__.items():
-            if isinstance(v, Binding):
-                bindings[k] = v
+        bindings = {k: v for k, v in cls.__dict__.items() if isinstance(v, Binding)}
         cls.__bindings = tuple(bindings.values())

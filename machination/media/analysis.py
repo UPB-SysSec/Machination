@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 from math import isclose, sqrt
-from typing import Any, Sequence, cast
+from typing import TYPE_CHECKING, Any, Sequence, cast
 
 import numpy as np
 from av.audio.frame import AudioFrame
 from av.video.frame import VideoFrame
 from PIL.Image import Image
 
-from machination.types import Color
+if TYPE_CHECKING:
+    from machination.types import Color
 
 
 def average_color(frame: VideoFrame | Image) -> Color:
@@ -21,7 +22,7 @@ def average_color(frame: VideoFrame | Image) -> Color:
         arr = frame.to_ndarray(format="rgb24")
     else:
         raise TypeError
-    return cast(Color, np.average(arr, axis=(0, 1)))
+    return cast("Color", np.average(arr, axis=(0, 1)))
 
 
 def color_distance(color1: Color, color2: Color) -> float:
@@ -56,7 +57,7 @@ def prepare_tone_frame(
 ) -> np.ndarray[Any, Any]:
     """Prepare a sine with the given parameters."""
     sample_ctr = np.arange(sample_offset, sample_offset + samples).reshape((1, samples))
-    return cast(np.ndarray[Any, Any], np.sin(sample_ctr * 2 * np.pi * frequency / sample_rate) * volume)
+    return cast("np.ndarray[Any, Any]", np.sin(sample_ctr * 2 * np.pi * frequency / sample_rate) * volume)
 
 
 def extract_channels(frame: AudioFrame) -> np.ndarray[Any, Any]:

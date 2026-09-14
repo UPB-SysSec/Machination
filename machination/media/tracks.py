@@ -256,7 +256,7 @@ class EmptyTrack(MediaStreamTrack):
 
     async def recv(self) -> NoReturn:
         while True:
-            await asyncio.sleep(300)
+            await asyncio.Event().wait()
 
 
 def make_placeholder_empty(kind: str) -> MediaStreamTrack:
