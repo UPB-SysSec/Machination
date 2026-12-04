@@ -6,7 +6,7 @@ import time
 from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Literal, Sequence, TypeVar
+from typing import TYPE_CHECKING, Literal, Sequence, TypeVar, cast
 
 import av.container
 from aiortc.mediastreams import MediaStreamError, MediaStreamTrack
@@ -67,7 +67,7 @@ class BufferedMediaBlackhole:
             if track.kind == "audio":
                 self._record_stream = self._record_container.add_stream("mp3")
             else:
-                stream = self._record_container.add_stream("libx264", rate=30)
+                stream = cast("VideoStream", self._record_container.add_stream("libx264", rate=30))
                 stream.pix_fmt = "yuv420p"
                 self._record_stream = stream
 
